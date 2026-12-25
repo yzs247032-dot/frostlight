@@ -475,7 +475,7 @@ pGeo.setAttribute('aSeed',new THREE.BufferAttribute(seedArr,1));
 
 const pUniforms={
  uTime:{value:0},uElapsed:{value:99},uPixelRatio:{value:Math.min(devicePixelRatio,PIXEL_CAP)},
- uGlow:{value:0.72},uSway:{value:0},uNebRot:{value:0},uNebAmt:{value:0},
+ uGlow:{value:0.72},uSway:{value:0},uSwayPhase:{value:0},uNebRot:{value:0},uNebAmt:{value:0},
  uCharge:{value:0},uIgnite:{value:-1},uIgniteMode:{value:0},uAwaken:{value:0},
  uTreeAmt:{value:0},uNameAmt:{value:0},uCloudAmt:{value:0},uOpenVis:{value:0},
 };
@@ -487,7 +487,7 @@ const pMat=new THREE.ShaderMaterial({
  attribute vec4 aTiming;attribute vec3 aAlpha;attribute vec2 aMisc;
  attribute float aGroup;attribute float aSize;attribute vec3 aColor;attribute float aSeed;
  uniform float uTime;uniform float uElapsed;uniform float uPixelRatio;
- uniform float uSway;uniform float uNebRot;uniform float uNebAmt;
+ uniform float uSway;uniform float uSwayPhase;uniform float uNebRot;uniform float uNebAmt;
  uniform float uCharge;uniform float uIgnite;uniform float uIgniteMode;uniform float uAwaken;
  uniform float uTreeAmt;uniform float uNameAmt;uniform float uCloudAmt;uniform float uOpenVis;
  varying vec3 vColor;varying float vAlpha;varying float vSpark;
@@ -524,13 +524,13 @@ const pMat=new THREE.ShaderMaterial({
   p.x+=sin(uTime*0.5+aSeed*43.0)*idleAmp*settled;
   p.y+=cos(uTime*0.42+aSeed*61.0)*idleAmp*0.8*settled;
   // 运动中分散呼吸：到达前保持个体漂移，不挤成一团（capturePositions 同步镜像）
-  float transit=(1.0-settled)*step(aTiming.x,uElapsed);
+  float transit=(1.0-smoothstep(0.85,1.0,t2))*smoothstep(aTiming.x,aTiming.x+0.7,uElapsed); // 呼吸偏移渐入渐出，不跳变
   p.x+=sin(uTime*0.62+aSeed*53.0)*0.045*transit;
   p.y+=cos(uTime*0.55+aSeed*71.0)*0.035*transit;
   p.z+=sin(uTime*0.48+aSeed*37.0)*0.03*transit;
   // 圣诞树稳定期：结构锁定，仅极微摆转 ±2°（第二板块禁止重组/改变轮廓坐标）
   if(uSway>0.001&&aGroup<0.5){
-   float ang=sin(uTime*0.3)*0.035*uSway; // 第二板块：树锁定，极微摆转不改变结构/坐标
+   float ang=sin(uSwayPhase)*0.02*uSway; // 摆转相位可冻结：转换时平滑回正，不来回歪
    vec2 rel=vec2(p.x-(${TREE_X.toFixed(2)}),p.z/0.78);
    float ca=cos(ang),sa=sin(ang);
    rel=mat2(ca,-sa,sa,ca)*rel;
@@ -750,14 +750,14 @@ let transFrom='idle',transStart=0,transDur=0,busyUntil=0,pendingScene=null;
 let started=false,userOperated=false;
 let openingDone=false;                            // 开场仪式只播一次，之后回树只做温和快速归位
 let transRegrow=false,pendingOpts=null;           // 完整重组生长仅握拳手势触发；排队时保留该标记
-let swayAmt=0,nebRot=0,nebAmt=0,captureIgnoreSway=false;
+let swayAmt=0,swayPhase=0,nebRot=0,nebAmt=0,captureIgnoreSway=false;
 let transNameOffset=0,starStartPos=null,starStartAmt=0; // 星云回名字时先生成树再供能；星退场/入场从真实起点平滑插值                 // 稳定期摆转 / 星云旋转（JS 镜像，供捕获位置）
 
 // 捕获当前真实位置：与顶点着色器同一公式（含摆转与星云差速旋转），转换起点零跳变
 function capturePositions(now){
  const elapsed=(now-transStart)/1000;
  const out=new Float32Array(N*3);
- const swayAng=captureIgnoreSway?0:Math.sin(now/1000*0.3)*0.035*swayAmt; // 与 shader 同步：树锁定极微摆转
+ const swayAng=captureIgnoreSway?0:Math.sin(swayPhase)*0.02*swayAmt; // 与 shader 同步
  for(let i=0;i<N;i++){
   const j=i*3;
   const d1=cur.timing[i*4],dur1=cur.timing[i*4+1],d2=cur.timing[i*4+2],dur2=cur.timing[i*4+3];
@@ -793,7 +793,7 @@ function capturePositions(now){
   if(swayAmt>0.001&&cur.group[i]<0.5){
    const rx=x-TREE_X,rz=z/0.78;
    const ca=Math.cos(swayAng),sa=Math.sin(swayAng);
-   x=TREE_X+rx*ca-rz*sa;z=(rx*sa+rz*ca)*0.78;
+   x=TREE_X+rx*ca+rz*sa;z=(-rx*sa+rz*ca)*0.78; // 与 GLSL mat2 列主序一致
   }
   if(nebAmt>0.001&&cur.group[i]>1.5&&cur.group[i]<2.5){
    let rx=x,ry=y-0.2;
@@ -837,20 +837,19 @@ function setScene(type,opts={}){
  const from=state;
  transRegrow=type==='tree'&&!!opts.regrow&&!opening; // 完整重组仅握拳；按钮/自动回树走快速归位
  transFrom=from;state=type;
- transNameOffset=(type==='name'&&(from==='cloud'||from==='wish'))?3.4:0; // 星云→名字：先自然生成圣诞树，再开始供能写名字
- transDur=opening?OPENING_DUR:(transRegrow?REGROW_DUR:DUR[type]+((type==='cloud'&&from==='name')?3.9:0)+transNameOffset+((type==='tree'&&(from==='cloud'||from==='wish'))?3.2:0)); // 星云→树自然生成约5.4秒
+ transNameOffset=(type==='name'&&(from==='cloud'||from==='wish'))?5.0:0; // 星云→名字：先自然生成圣诞树，再开始供能写名字
+ transDur=opening?OPENING_DUR:(transRegrow?REGROW_DUR:DUR[type]+((type==='cloud'&&from==='name')?3.9:0)+transNameOffset+((type==='tree'&&(from==='cloud'||from==='wish'))?5.0:0)); // 星云→树自然生成约7.2秒
  if(typeof starGroup!=='undefined'){starStartPos=starGroup.position.clone();starStartAmt=starAmt;} // 星从当前真实位置/大小出发，退场入场不卡顿
  transStart=now;busyUntil=now+transDur*1000;
  director.enterScene(type,{regrow:transRegrow,opening},transDur,from);
 
- captureIgnoreSway=(type==='name'||from==='name'); // 起点取未摆转的正直树身，避免把摆转角度冻结成歪树
+ captureIgnoreSway=true; // 起点取正直树身，摆转由着色器以冻结相位继续施加并平滑衰减，永不冻结成歪树
  const startPos=capturePositions(now);
  captureIgnoreSway=false;
  const tgt=TARGETS[type],fromMeta=TARGETS[from]?TARGETS[from].meta:null;
- // 从名字切回树/去星云：保留当前摆转量由着色器继续施加，再在融回期平滑回正，不瞬间歪一下
- if(type!=='name'&&from!=='name')swayAmt=0;
+ // 摆转量保留、相位冻结，tick 中平滑衰减回正（名字→星云/树→星云都不歪）
  nebAmt=0;nebRot=0;
- pUniforms.uSway.value=swayAmt;pUniforms.uNebAmt.value=0;pUniforms.uNebRot.value=0;
+ pUniforms.uSway.value=swayAmt;pUniforms.uSwayPhase.value=swayPhase;pUniforms.uNebAmt.value=0;pUniforms.uNebRot.value=0;
 
  for(let i=0;i<N;i++){
   const j=i*3,seed=seedArr[i];
@@ -894,10 +893,10 @@ function setScene(type,opts={}){
     dur2=1.55;
     arc1Amt=0.22;arc2Amt=0.13;
    }else if(from==='cloud'||from==='wish'){ // 星云→圣诞树自然生成：星尘先汇向树轴，主干自下而上，枝叶逐层舒展，细节最后
-    mx=lerp(sx,TREE_X+(tx-TREE_X)*0.35,0.55)+gauss()*0.3;my=lerp(sy,ty,0.5)+gauss()*0.25;mz=lerp(sz,tz,0.55)+gauss()*0.3;
-    if(isTrunk){const h=clamp(order/0.25,0,1);d1=0.25+h*1.45+seed*0.18;dur1=1.05;d2=d1+dur1;dur2=1.15;}
-    else{d1=0.75+(1-order)*1.05+seed*0.35;dur1=1.2;d2=d1+dur1+radial*0.4+detail*0.3;dur2=1.3;}
-    a0=0.9;a1=1;a2=1;arc1Amt=0.16;arc2Amt=0.1;
+    mx=lerp(sx,TREE_X+(tx-TREE_X)*0.5,0.45)+gauss()*0.18;my=lerp(sy,ty,0.45)+gauss()*0.18;mz=lerp(sz,tz,0.5)+gauss()*0.2;
+    if(isTrunk){const h=clamp(order/0.25,0,1);d1=0.9+h*1.6+seed*0.15;dur1=1.6;d2=d1+dur1;dur2=1.6;}
+    else{d1=1.6+order*1.5+seed*0.3;dur1=1.7;d2=d1+dur1+radial*0.35+detail*0.25;dur2=1.6;} // 自下而上逐层生成，左右对称不歪
+    a0=1;a1=1;a2=1;arc1Amt=0.07;arc2Amt=0.05;
    }else{ // 按钮/自动回树：不重播仪式、不完整重组，约2秒温和归位成稳定树
     mx=lerp(sx,tx,0.55)+gauss()*0.32;my=lerp(sy,ty,0.55)+gauss()*0.27;mz=lerp(sz,tz,0.55)+gauss()*0.3;
     if(isTrunk){mx=tx;my=ty;mz=tz;}
@@ -914,10 +913,10 @@ function setScene(type,opts={}){
     if(from==='tree'){sx=tx;sy=ty;sz=tz;mx=tx;my=ty;mz=tz;d1=0;dur1=0.01;d2=0.01;dur2=0.01;arc1Amt=0;arc2Amt=0;}
     else{ // 星云→名字：圣诞树先自然生成（主干→枝叶→细节），生成后才向名字供能，绝不瞬间出现
      const isTrunk=radial===0&&order<0.3;
-     mx=lerp(sx,TREE_X+(tx-TREE_X)*0.35,0.55)+gauss()*0.3;my=lerp(sy,ty,0.5)+gauss()*0.25;mz=lerp(sz,tz,0.55)+gauss()*0.3;
-     if(isTrunk){const h=clamp(order/0.25,0,1);d1=0.25+h*1.45+seed*0.18;dur1=1.05;d2=d1+dur1;dur2=1.15;}
-     else{d1=0.75+(1-order)*1.05+seed*0.35;dur1=1.2;d2=d1+dur1+radial*0.4+detail*0.3;dur2=1.3;}
-     a0=0.9;a1=1;a2=1;arc1Amt=0.16;arc2Amt=0.1;
+     mx=lerp(sx,TREE_X+(tx-TREE_X)*0.5,0.45)+gauss()*0.18;my=lerp(sy,ty,0.45)+gauss()*0.18;mz=lerp(sz,tz,0.5)+gauss()*0.2;
+     if(isTrunk){const h=clamp(order/0.25,0,1);d1=0.9+h*1.6+seed*0.15;dur1=1.6;d2=d1+dur1;dur2=1.6;}
+     else{d1=1.6+order*1.5+seed*0.3;dur1=1.7;d2=d1+dur1+radial*0.35+detail*0.25;dur2=1.6;} // 自下而上逐层生成，左右对称不歪
+     a0=1;a1=1;a2=1;arc1Amt=0.07;arc2Amt=0.05;
     }
    }else{
     /* 幕3 严格顺序：
@@ -1537,7 +1536,7 @@ function starKeyframes(elapsed,stable){
  if((state==='tree'||state==='name')&&(transFrom==='cloud'||transFrom==='wish')&&!transRegrow){
   // 星云→树/名字：星从星云中心光点缓缓长大升起，树生成后最后落回树顶连接
   const sp=starStartPos||new THREE.Vector3(0,0.35,0.1),sa=starStartAmt||0;
-  const u=clamp((elapsed-1.1)/3.9,0,1),t=u*u*u*(u*(u*6-15)+10);
+  const u=clamp((elapsed-2.2)/4.8,0,1),t=u*u*u*(u*(u*6-15)+10); // 星等树生成大半后才升起落顶
   return{pos:new THREE.Vector3(lerp(sp.x,TREE_X,t),lerp(sp.y,STAR_TOP_Y,t)+Math.sin(t*Math.PI)*0.45,lerp(sp.z,0.1,t)),amt:lerp(sa,1,t),direct:true};
  }
  // wish：星不在场，只剩祝福流光
@@ -1654,23 +1653,22 @@ function tick(){
  /* 第一→第二板块无缝交接：不调用 setScene、不重新捕获/分配树粒子；
     星落顶连接的最后约1.5秒特效层已重叠渐入，同一棵树原地锁定进入觉醒。 */
  const openingHandoff=state==='tree'&&transFrom==='idle'&&elapsed>=13.1;
- const awakenTarget=((state==='tree'&&(stable||openingHandoff||transFrom==='name'))||state==='name'||(state==='cloud'&&transFrom==='name'&&elapsed<3.9))?1:0; // 名字幕整树继续觉醒供能，不重组
+ const awakenTarget=((state==='tree'&&(stable||openingHandoff||transFrom==='name'))||(state==='name'&&elapsed>transNameOffset+1.5)||(state==='cloud'&&transFrom==='name'&&elapsed<3.9))?1:0; // 名字幕整树继续觉醒供能，不重组
  awakenAmt+=(awakenTarget-awakenAmt)*Math.min(1,dt*(awakenTarget?0.3:1.0)); // 约5秒分阶段觉醒后进入稳定循环
  if(awakenAmt<0.001)awakenAmt=awakenTarget?awakenAmt:0;
  pUniforms.uAwaken.value=awakenAmt;
  awakenUniforms.uTime.value=t;awakenUniforms.uAwaken.value=awakenAmt;
  awakenGroup.visible=awakenAmt>0.002;
- for(let i=0;i<awakenRings.length;i++)awakenRings[i].rotation.z+=dt*(0.05+i*0.018)*(i%2?-1:1);
+ if(!(state==='cloud'&&transFrom==='name'&&elapsed<3.9))for(let i=0;i<awakenRings.length;i++)awakenRings[i].rotation.z+=dt*(0.05+i*0.018)*(i%2?-1:1); // 融回期光环冻结，不显歪
  if(awakenAmt>0.55){ // 湖面轻微同步波纹
   awakenRippleT+=dt;
   if(awakenRippleT>4.6){awakenRippleT=0;spawnLakeRipple(TREE_X,0.15,0.22,1.25,0.03,3.2);}
  }
 
  /* 稳定期自主运动：树摆转 / 星云差速旋转与呼吸（转换时已在 setScene 归零） */
- if(((stable&&state==='tree')||state==='name')&&!REDUCED)swayAmt=Math.min(1,swayAmt+dt/3); // 整树一体极微摆转，名字幕不重组
- else if(transFrom==='name'&&(state==='tree'||state==='cloud'))swayAmt=Math.max(0,swayAmt-dt/3.9); // 融回期平滑回正，不歪
- else if(state!=='tree'&&state!=='name')swayAmt=0;
- pUniforms.uSway.value=swayAmt;
+ if(((stable&&state==='tree')||state==='name')&&!REDUCED){swayAmt=Math.min(1,swayAmt+dt/3);swayPhase+=dt*0.3;} // 稳定期才摆转
+ else swayAmt=Math.max(0,swayAmt-dt/2.8); // 转换期相位冻结、幅度平滑衰减，树只回正不来回歪
+ pUniforms.uSway.value=swayAmt;pUniforms.uSwayPhase.value=swayPhase;
  if(stable&&state==='cloud'){
   nebAmt=Math.min(1,nebAmt+dt/2.5);
   if(!REDUCED)nebRot+=dt*0.032;      // 极缓慢：约 3 分钟一圈的量级，内圈更快
@@ -1861,7 +1859,7 @@ function tick(){
 
  /* 镜头导演：目标位缓慢 lerp，连续不跳切 */
  const ct=cameraTarget(elapsed,stable);
- const ck=1-Math.exp(-dt*0.55);
+ const ck=1-Math.exp(-dt*0.42); // 镜头更缓，不突然横移显歪
  camPos.lerp(ct.pos,ck);
  camLook.lerp(ct.look,ck);
  camera.position.copy(camPos);
