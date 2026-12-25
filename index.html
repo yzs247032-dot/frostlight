@@ -2,33 +2,93 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#061321">
 <title>FROSTLIGHT · 银白圣诞魔法</title>
+<!--
+  FROSTLIGHT｜银白圣诞魔法粒子互动秀 —— 推翻重做版
+  骨架/风格基因承原版底稿：深蓝冬夜 #061321、--ice/--blue/--gold、
+  header(FROSTLIGHT + A WINTER MAGIC EXPERIENCE)、intro 开场(星✧/大标题/开启圣诞魔法)、
+  caption、controls 四场景+开启手势、status、camwrap、footer(MADE OF LIGHT & DREAMS)、
+  Three.js 粒子 ShaderMaterial、左树右「李雨锌」横排、能量带、星空雪、湖面环、圣诞星、MediaPipe 手势。
+  代码重新组织为：CSS §A 背景冬夜 / §B UI 玻璃层 / §C 响应式；
+  JS §1 地基 / §2 形态目标 / §3 粒子系统 / §4 导演状态机 / §5 转换编排
+  （§5 内含星与湖、能量光带、环境、镜头文案、单 RAF 主循环、手势）。
+  时序/参数移植自已验证的 v24（index-v24.html 备份），非简单复制改名。
+  祝福对象：李雨锌；祝福语：天天开心。
+-->
 <style>
-:root{--ice:#d8f6ff;--blue:#7fd8ff;--gold:#f6dfad;--px:0;--py:0;
+/* ================================================================
+   §A 背景：多层冬夜（四图各引用一次，渐隐 mask 无硬边接缝，
+   压暗衬托粒子；renderer alpha 透明，画布叠在其上）
+   ================================================================ */
+:root{--ice:#c9f5ff;--blue:#65cfff;--gold:#f6dfad;--px:0;--py:0;
  --glass:rgba(10,28,48,.42);--glass-line:rgba(190,238,255,.22)}
 *{box-sizing:border-box}
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#04101f;color:#eafaff;
- font-family:"PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#061321;color:#eafaff;
+ font-family:system-ui,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
  -webkit-tap-highlight-color:transparent}
+#bg{position:fixed;inset:-3%;z-index:0;pointer-events:none;overflow:hidden;
+ background:linear-gradient(180deg,#010614 0%,#04142e 32%,#08264c 54%,#0a2f56 66%,#051a32 100%)}
+#bg .layer{position:absolute;inset:0;background-size:cover;background-position:center;pointer-events:none}
+/* 星空：仅上部，渐隐入天幕 */
+#bg-stars{background-image:url('assets/stars.jpg');opacity:.34;mix-blend-mode:screen;
+ transform:translate3d(calc(var(--px)*-5px),calc(var(--py)*-3px),0);
+ -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 38%,transparent 66%);
+ mask-image:linear-gradient(180deg,#000 0%,#000 38%,transparent 66%)}
+/* 雪山冰湖全幅主图：压暗、上下渐隐，无矩形拼接边 */
+#bg-mountains{background-image:url('assets/bg-mountains.jpg');background-position:center 58%;opacity:.72;
+ filter:brightness(.52) saturate(.88) contrast(1.03) blur(.4px);
+ transform:translate3d(calc(var(--px)*-8px),calc(var(--py)*-5px),0) scale(1.03);
+ -webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 16%,#000 88%,transparent 100%);
+ mask-image:linear-gradient(180deg,transparent 0%,#000 16%,#000 88%,transparent 100%)}
+/* 冰面微光：柔光混合 + 缓慢呼吸 */
+#bg-ice{top:auto;height:38%;background-image:url('assets/ice.jpg');background-position:center 26%;
+ opacity:.36;mix-blend-mode:soft-light;animation:iceShimmer 10s ease-in-out infinite alternate;
+ transform:translate3d(calc(var(--px)*-10px),calc(var(--py)*-4px),0);
+ -webkit-mask-image:linear-gradient(180deg,transparent,#000 42%,#000 92%,transparent 100%);
+ mask-image:linear-gradient(180deg,transparent,#000 42%,#000 92%,transparent 100%)}
+@keyframes iceShimmer{from{opacity:.28}to{opacity:.44}}
+/* 林带剪影：全宽贴地平线、上下渐隐、模糊压暗，只作远景（无幽灵树影） */
+#bg-forest{top:auto;bottom:24%;height:26%;background-image:url('assets/pine.jpg');
+ background-position:center 72%;opacity:.3;filter:blur(1.6px) brightness(.62) saturate(.85);
+ transform:translate3d(calc(var(--px)*-12px),0,0) scale(1.05);
+ -webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 34%,#000 62%,transparent 96%);
+ mask-image:linear-gradient(180deg,transparent 0%,#000 34%,#000 62%,transparent 96%)}
+/* 月晕 + 地平线光 */
+#bg-moon{background:radial-gradient(circle at 80% 11%,rgba(226,244,255,.42),rgba(150,205,255,.13) 17%,transparent 40%),
+ radial-gradient(ellipse 90% 26% at 50% 66%,rgba(150,215,255,.16),transparent 70%);mix-blend-mode:screen}
+/* 湖面倒影光柱：纵向微光，随呼吸明暗 */
+#bg-reflect{top:auto;height:36%;
+ background:radial-gradient(ellipse 15% 96% at 50% 0%,rgba(190,232,255,.3),rgba(120,200,245,.1) 52%,transparent 78%);
+ mix-blend-mode:screen;filter:blur(3px);animation:iceShimmer 8s ease-in-out infinite alternate}
+#bg-mist{background:linear-gradient(180deg,transparent 50%,rgba(170,215,245,.11) 62%,rgba(140,195,235,.16) 73%,transparent 88%);
+ filter:blur(7px);animation:mistDrift 30s ease-in-out infinite alternate}
+@keyframes mistDrift{from{transform:translateX(-1.4%)}to{transform:translateX(1.4%)}}
+/* 统一压暗，衬托粒子主体 */
+#bg-shade{background:radial-gradient(ellipse 74% 64% at 50% 45%,rgba(2,9,20,.12),rgba(2,9,20,.5) 82%),
+ linear-gradient(180deg,rgba(2,9,20,.4),transparent 26%,transparent 64%,rgba(2,9,20,.48))}
 #app,#scene{position:fixed;inset:0;width:100%;height:100%;display:block}
 #app{z-index:1}#scene{touch-action:none}
 .vignette{position:fixed;inset:0;z-index:2;pointer-events:none;
  background:radial-gradient(ellipse 88% 78% at 50% 46%,transparent 52%,rgba(1,6,16,.5) 100%)}
-/* 标题：顶部居中细字距，不抢主体 */
+
+/* ================================================================
+   §B UI 玻璃层：标题 / 阶段胶囊 / 底部 dock / 手势状态 / 开场卡
+   手机优先：safe-area 安全区，UI 不遮主体
+   ================================================================ */
 header{position:fixed;top:calc(18px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
  z-index:3;text-align:center;letter-spacing:.52em;text-indent:.52em;font-size:13px;font-weight:300;
  color:rgba(224,246,255,.92);text-shadow:0 0 22px rgba(106,207,255,.55);pointer-events:none;white-space:nowrap}
 header small{display:block;margin-top:6px;font-size:8px;letter-spacing:.42em;text-indent:.42em;color:rgba(158,197,215,.75)}
 header::after{content:"";display:block;width:44px;height:1px;margin:10px auto 0;
  background:linear-gradient(90deg,transparent,rgba(246,223,173,.75),transparent)}
-/* 阶段文案：底部玻璃胶囊，位于控制 dock 上方 */
+/* 阶段文案玻璃胶囊：dock 上方 */
 #caption{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);
  z-index:3;color:rgba(230,248,255,.94);font-size:11px;letter-spacing:.3em;text-indent:.3em;white-space:nowrap;
  pointer-events:none;padding:7px 18px;border-radius:999px;background:rgba(8,24,42,.34);
  border:1px solid rgba(190,238,255,.14);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
-/* 控制 dock：一整条玻璃条，按钮无边框 */
+/* 底部玻璃胶囊 dock：圣诞树/名字/星云/祝福/开启手势，激活高亮 */
 #controls{position:fixed;z-index:4;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));
  transform:translateX(-50%);display:flex;gap:2px;align-items:center;padding:5px;border-radius:999px;
  background:var(--glass);border:1px solid var(--glass-line);
@@ -42,13 +102,15 @@ button:active{transform:scale(.96)}
 button.active{background:linear-gradient(120deg,rgba(140,222,255,.32),rgba(246,223,173,.18));color:#fff;
  box-shadow:0 0 16px rgba(105,205,255,.3),inset 0 0 0 1px rgba(220,248,255,.35)}
 #hand{color:var(--gold)}
-#status{position:fixed;right:16px;top:calc(18px + env(safe-area-inset-top));z-index:4;font-size:9.5px;
- color:rgba(190,226,242,.85);letter-spacing:.16em;padding:6px 12px;border-radius:999px;
+/* 右上手势状态胶囊 */
+#status{position:fixed;right:calc(16px + env(safe-area-inset-right));top:calc(18px + env(safe-area-inset-top));z-index:4;
+ font-size:9.5px;color:rgba(190,226,242,.85);letter-spacing:.16em;padding:6px 12px;border-radius:999px;
  background:rgba(8,24,42,.32);border:1px solid rgba(190,238,255,.13);
  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);pointer-events:none;white-space:nowrap}
-#camwrap{position:fixed;right:14px;bottom:calc(132px + env(safe-area-inset-bottom));width:112px;height:84px;
- z-index:4;display:none;border:1px solid rgba(179,229,255,.3);border-radius:14px;overflow:hidden;
- background:#02070f;box-shadow:0 8px 28px rgba(0,5,18,.55)}
+/* 摄像头小窗：只绘黑白骨架 canvas，video 本体透明不露脸不露背景 */
+#camwrap{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(132px + env(safe-area-inset-bottom));
+ width:112px;height:84px;z-index:4;display:none;border:1px solid rgba(179,229,255,.3);border-radius:14px;
+ overflow:hidden;background:#02070f;box-shadow:0 8px 28px rgba(0,5,18,.55)}
 #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;pointer-events:none}
 #skel{position:absolute;inset:0;width:100%;height:100%}
 #camlabel{position:absolute;left:6px;bottom:5px;font-size:7.5px;letter-spacing:.14em;color:#cfeeff;
@@ -56,7 +118,7 @@ button.active{background:linear-gradient(120deg,rgba(140,222,255,.32),rgba(246,2
 footer{position:fixed;left:50%;bottom:calc(4px + env(safe-area-inset-bottom));transform:translateX(-50%);
  z-index:2;font-size:7.5px;letter-spacing:.34em;text-indent:.34em;color:rgba(168,205,224,.42);
  pointer-events:none;white-space:nowrap}
-/* 开场遮罩：居中玻璃卡 */
+/* 开场：居中玻璃卡 */
 #intro{position:fixed;z-index:5;inset:0;display:grid;place-content:center;text-align:center;padding:20px;
  background:radial-gradient(ellipse at 50% 42%,rgba(10,36,62,.38),rgba(2,9,20,.78) 78%);
  transition:opacity 1.2s ease}
@@ -79,52 +141,14 @@ h1{font-size:clamp(26px,6.4vw,50px);font-weight:200;letter-spacing:.34em;text-in
 #hint{font-size:9.5px;color:rgba(150,190,210,.85);margin-top:16px;letter-spacing:.14em;line-height:2}
 @keyframes pulse{0%,100%{opacity:.65;transform:scale(.95)}50%{opacity:1;transform:scale(1.08)}}
 
-/* ===== 背景重做：全幅统一冬夜，无矩形拼接层 =====
-   渐变天幕 → 星空(上) → 雪山冰湖全幅主图 → 全宽林带剪影(下,渐隐) →
-   冰面微光 → 月晕/地平线光 → 雾 → 湖面倒影光柱 → 统一压暗。
-   所有图层全幅或渐隐 mask，不存在硬边矩形。 */
-#bg{position:fixed;inset:-3%;z-index:0;pointer-events:none;overflow:hidden;
- background:linear-gradient(180deg,#010614 0%,#04142e 32%,#08264c 54%,#0a2f56 66%,#051a32 100%)}
-#bg .layer{position:absolute;inset:0;background-size:cover;background-position:center;pointer-events:none}
-#bg-stars{background-image:url('assets/stars.jpg');opacity:.34;mix-blend-mode:screen;
- transform:translate3d(calc(var(--px)*-5px),calc(var(--py)*-3px),0);
- -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 38%,transparent 66%);
- mask-image:linear-gradient(180deg,#000 0%,#000 38%,transparent 66%)}
-#bg-mountains{background-image:url('assets/bg-mountains.jpg');background-position:center 58%;opacity:.72;
- filter:brightness(.52) saturate(.88) contrast(1.03) blur(.4px);
- transform:translate3d(calc(var(--px)*-8px),calc(var(--py)*-5px),0) scale(1.03);
- -webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 16%,#000 88%,transparent 100%);
- mask-image:linear-gradient(180deg,transparent 0%,#000 16%,#000 88%,transparent 100%)}
-/* 林带：全宽贴地平线，上下渐隐，只作远景剪影 */
-#bg-forest{top:auto;bottom:24%;height:26%;background-image:url('assets/pine.jpg');
- background-position:center 72%;opacity:.3;filter:blur(1.6px) brightness(.62) saturate(.85);
- transform:translate3d(calc(var(--px)*-12px),0,0) scale(1.05);
- -webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 34%,#000 62%,transparent 96%);
- mask-image:linear-gradient(180deg,transparent 0%,#000 34%,#000 62%,transparent 96%)}
-#bg-ice{top:auto;height:38%;background-image:url('assets/ice.jpg');background-position:center 26%;
- opacity:.36;mix-blend-mode:soft-light;animation:iceShimmer 10s ease-in-out infinite alternate;
- transform:translate3d(calc(var(--px)*-10px),calc(var(--py)*-4px),0);
- -webkit-mask-image:linear-gradient(180deg,transparent,#000 42%,#000 92%,transparent 100%);
- mask-image:linear-gradient(180deg,transparent,#000 42%,#000 92%,transparent 100%)}
-@keyframes iceShimmer{from{opacity:.28}to{opacity:.44}}
-#bg-moon{background:radial-gradient(circle at 80% 11%,rgba(226,244,255,.42),rgba(150,205,255,.13) 17%,transparent 40%),
- radial-gradient(ellipse 90% 26% at 50% 66%,rgba(150,215,255,.16),transparent 70%);mix-blend-mode:screen}
-/* 湖面倒影光柱：居中偏左的纵向微光，随呼吸明暗 */
-#bg-reflect{top:auto;height:36%;
- background:radial-gradient(ellipse 15% 96% at 50% 0%,rgba(190,232,255,.3),rgba(120,200,245,.1) 52%,transparent 78%);
- mix-blend-mode:screen;filter:blur(3px);animation:iceShimmer 8s ease-in-out infinite alternate}
-#bg-mist{background:linear-gradient(180deg,transparent 50%,rgba(170,215,245,.11) 62%,rgba(140,195,235,.16) 73%,transparent 88%);
- filter:blur(7px);animation:mistDrift 30s ease-in-out infinite alternate}
-@keyframes mistDrift{from{transform:translateX(-1.4%)}to{transform:translateX(1.4%)}}
-#bg-shade{background:radial-gradient(ellipse 74% 64% at 50% 45%,rgba(2,9,20,.12),rgba(2,9,20,.5) 82%),
- linear-gradient(180deg,rgba(2,9,20,.4),transparent 26%,transparent 64%,rgba(2,9,20,.48))}
+/* §C 响应式：手机优先，状态胶囊保留但缩小，dock/文案不遮主体 */
 @media(max-width:600px){
  header{font-size:11px;top:calc(13px + env(safe-area-inset-top))}
- #status{display:none}
- #caption{bottom:calc(78px + env(safe-area-inset-bottom));font-size:10px;padding:6px 14px}
+ #status{font-size:8.5px;padding:5px 9px;top:calc(52px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right))}
+ #caption{bottom:calc(78px + env(safe-area-inset-bottom));font-size:10px;padding:6px 14px;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
  #controls{bottom:calc(14px + env(safe-area-inset-bottom));padding:4px}
  button{padding:8px 12.5px;font-size:10.5px}
- #camwrap{width:88px;height:66px;bottom:calc(118px + env(safe-area-inset-bottom));right:8px}
+ #camwrap{width:88px;height:66px;bottom:calc(118px + env(safe-area-inset-bottom));right:calc(8px + env(safe-area-inset-right))}
  footer{display:none}
  #intro .card{padding:34px 26px 28px;border-radius:22px;max-width:92vw}}
 @media (prefers-reduced-motion:reduce){#bg-ice,#bg-mist,#bg-reflect,#intro .star{animation:none}}
@@ -177,12 +201,8 @@ h1{font-size:clamp(26px,6.4vw,50px);font-weight:200;letter-spacing:.34em;text-in
 import * as THREE from 'three';
 
 /* ================================================================
-   FROSTLIGHT —— 送给李雨锌的圣诞粒子互动网页（动画系统重写版）
-   体系不变：多层背景 / GPU 粒子主体 / 能量光带 / 星云 / UI / 手势。
-   动作原则：浪漫、优雅、缓慢的冰雪童话。
-   禁止：高速旋转绕圈、龙卷风、爆炸、整体淡入淡出、瞬移、机械吸附。
-   每粒子两段弧线运动（弧线偏移随进度衰减到 0，保证最终收敛成形），
-   独立延迟 / 速度 / seed，接近目标柔和减速，少量过冲回弹。
+   §1 地基：工具 · Easing · 性能分级 · 布局 · 渲染器
+   原版基因：深蓝冬夜、左树右名布局、Three.js；renderer alpha 透明，背景由 CSS 多层冬夜承担。
    ================================================================ */
 const $=s=>document.querySelector(s);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -242,6 +262,12 @@ scene.add(new THREE.AmbientLight(0x9fd4f2,0.85));
 const keyLight=new THREE.PointLight(0x8bdcff,60,60,1.8);keyLight.position.set(-3,6,6);scene.add(keyLight);
 const warmLight=new THREE.PointLight(0xf4dfb4,22,45,1.8);warmLight.position.set(5,2,5);scene.add(warmLight);
 
+
+/* ================================================================
+   §2 形态目标：树 / 名字 / 星云 / 祝福
+   承原版 makeTree/makeName(canvas 采样)/makeCloud/makeWish/makeTreeName(左树右名)，
+   升级为 assignTree/assignText/assignCloud + meta(组别/顺序/径向)，供逐层逐字时序推导。
+   ================================================================ */
 /* ================================================================
    形态目标生成
    每场景一份 target 数组 + meta 数组（每粒子 3 个数）：
@@ -390,6 +416,12 @@ function makeSceneTargets(){
 }
 const TARGETS=makeSceneTargets();
 
+
+/* ================================================================
+   §3 粒子系统：两段贝塞尔弧线 GPU 粒子
+   起点→中途点→终点，弧线项 4e(1-e) 两端归零保证收敛；点径公式 58、uGlow 0.72 克制防过曝；
+   银白冰蓝 + 约 7% 香槟金；每粒子独立延迟/速度/seed。
+   ================================================================ */
 /* ================================================================
    GPU 粒子系统
    每粒子属性：起点 / 中途点 / 终点 / 两段弧线偏移 / 两段时序 / 透明度三段 /
@@ -572,93 +604,12 @@ const particles=new THREE.Points(pGeo,pMat);
 particles.frustumCulled=false;
 scene.add(particles);
 
+
 /* ================================================================
-   转换编排：七幕时间轴
-   每幕为每粒子计算 中途点 / 两段时序 / 弧线 / 透明度。
-   转换锁：busyUntil + pendingScene（只保留最新触发，动画中排队）。
+   §4 导演状态机：FrostlightDirector + FROSTLIGHT_STATES(16 状态)
+   开场只播一次、祝福后不自动重组、完整重组仅握拳、转换锁排队只留最新、
+   自动调度在单 RAF 主循环内推进，无定时器驱动主流程。
    ================================================================ */
-const DUR={tree:2.2,name:8,cloud:9,wish:7};     // 各幕时长（秒）；tree 为开场后快速归位（开场仪式只播一次）
-const OPENING_DUR=14.6;                          // 开场仪式时长
-const REGROW_DUR=8;                              // 握拳触发的完整重组生长时长                          // 开场：星独自降临→双触水涟漪→洒星尘→树生长
-let state='idle';                                // idle / tree / name / cloud / wish
-let transFrom='idle',transStart=0,transDur=0,busyUntil=0,pendingScene=null;
-let started=false,userOperated=false;
-let openingDone=false;                            // 开场仪式只播一次，之后回树只做温和快速归位
-let transRegrow=false,pendingOpts=null;           // 完整重组生长仅握拳手势触发；排队时保留该标记
-let swayAmt=0,nebRot=0,nebAmt=0,captureIgnoreSway=false;                 // 稳定期摆转 / 星云旋转（JS 镜像，供捕获位置）
-
-// 捕获当前真实位置：与顶点着色器同一公式（含摆转与星云差速旋转），转换起点零跳变
-function capturePositions(now){
- const elapsed=(now-transStart)/1000;
- const out=new Float32Array(N*3);
- const swayAng=captureIgnoreSway?0:Math.sin(now/1000*0.3)*0.35*swayAmt;
- for(let i=0;i<N;i++){
-  const j=i*3;
-  const d1=cur.timing[i*4],dur1=cur.timing[i*4+1],d2=cur.timing[i*4+2],dur2=cur.timing[i*4+3];
-  let x,y,z;
-  if(elapsed<d2){
-   const e=easeJS((elapsed-d1)/Math.max(dur1,0.001),0,false);
-   const arcK=4*e*(1-e);
-   x=lerp(cur.start[j],cur.mid[j],e)+cur.arc1[j]*arcK;
-   y=lerp(cur.start[j+1],cur.mid[j+1],e)+cur.arc1[j+1]*arcK;
-   z=lerp(cur.start[j+2],cur.mid[j+2],e)+cur.arc1[j+2]*arcK;
-  }else{
-   const t2=clamp((elapsed-d2)/Math.max(dur2,0.001),0,1);
-   const e=easeJS(t2,1,cur.misc[i*2+1]>0.5);
-   const over=cur.misc[i*2]*Math.sin(Math.PI*smooth(0.72,1,t2));
-   const arcK=4*e*(1-e);
-   x=lerp(cur.mid[j],cur.target[j],e+over)+cur.arc2[j]*arcK;
-   y=lerp(cur.mid[j+1],cur.target[j+1],e+over)+cur.arc2[j+1]*arcK;
-   z=lerp(cur.mid[j+2],cur.target[j+2],e+over)+cur.arc2[j+2]*arcK;
-  }
-  { // 镜像 shader 的 idle/transit 呼吸偏移，保证捕获位置与画面一致
-   const tt=now/1000,sd=seedArr[i];
-   const t2v=clamp((elapsed-d2)/Math.max(dur2,0.001),0,1);
-   const settled=t2v>=0.999?1:0;
-   const g=cur.group[i];
-   const idleAmp=((g>0.5&&g<1.5)||g>2.5)?0.009:0.032;
-   x+=Math.sin(tt*0.5+sd*43)*idleAmp*settled;
-   y+=Math.cos(tt*0.42+sd*61)*idleAmp*0.8*settled;
-   const transit=(1-settled)*(elapsed>=d1?1:0);
-   x+=Math.sin(tt*0.62+sd*53)*0.045*transit;
-   y+=Math.cos(tt*0.55+sd*71)*0.035*transit;
-   z+=Math.sin(tt*0.48+sd*37)*0.03*transit;
-  }
-  if(swayAmt>0.001&&cur.group[i]<0.5){
-   const rx=x-TREE_X,rz=z/0.78;
-   const ca=Math.cos(swayAng),sa=Math.sin(swayAng);
-   x=TREE_X+rx*ca-rz*sa;z=(rx*sa+rz*ca)*0.78;
-  }
-  if(nebAmt>0.001&&cur.group[i]>1.5&&cur.group[i]<2.5){
-   let rx=x,ry=y-0.2;
-   const dist=Math.hypot(rx,ry);
-   const ang=nebRot*1.15/(1+dist*0.55);
-   const ca=Math.cos(ang),sa=Math.sin(ang);
-   const nx=rx*ca-ry*sa,ny=rx*sa+ry*ca;
-   const breath=1+0.045*Math.sin(now/1000*0.21)*nebAmt;
-   x=nx*breath;y=0.2+ny*(2-breath);
-   z+=Math.sin(now/1000*0.3+seedArr[i]*37)*0.03*nebAmt;
-  }
-  { // 镜像 shader 蓄能微抖
-   const ch=pUniforms.uCharge.value,tt=now/1000,sd=seedArr[i];
-   x+=Math.sin(tt*5.0+sd*91)*ch*0.008;
-   y+=Math.cos(tt*4.4+sd*67)*ch*0.008;
-  }
-  out[j]=x;out[j+1]=y;out[j+2]=z;
- }
- return out;
-}
-
-// 柔和弧线偏移：垂直于行进方向的轻微隆起 + 一点纵深，幅度克制
-function gentleArc(ax,ay,az,bx,by,bz,amt,out,j){
- const dx=bx-ax,dy=by-ay;
- const len=Math.hypot(dx,dy)||1;
- const side=(Math.random()<0.5?-1:1)*rand(0.4,1)*amt;
- out[j]=(-dy/len)*side+gauss()*amt*0.3;
- out[j+1]=Math.abs(dx/len)*side*0.55+rand(0.05,0.3)*amt;   // 略带上浮，如雪尘被微风托起
- out[j+2]=gauss()*amt*0.8;
-}
-
 const CAPTIONS={
  tree:'星光归位 · 圣诞树',
  name:'圣诞树正在向李雨锌输送能量',
@@ -767,6 +718,99 @@ class FrostlightDirector{
 }
 const director=new FrostlightDirector();
 window.__frostlightDirector=director; // 手动测试：__frostlightDirector.go('cloud') / .pause() / .resume()
+
+
+/* ================================================================
+   §5 转换编排：捕获真实位置 → 中途点 → 目标
+   零跳变起点；解体结构先行（松动→逐层逐字消散→分群漂浮→局部聚集→星云）；
+   名字蓄能不提前显字、光丝生长后逐字笔画；按钮回树约 2.2s 温和归位。
+   ================================================================ */
+/* ================================================================
+   转换编排：七幕时间轴
+   每幕为每粒子计算 中途点 / 两段时序 / 弧线 / 透明度。
+   转换锁：busyUntil + pendingScene（只保留最新触发，动画中排队）。
+   ================================================================ */
+const DUR={tree:2.2,name:8,cloud:9,wish:7};     // 各幕时长（秒）；tree 为开场后快速归位（开场仪式只播一次）
+const OPENING_DUR=14.6;                          // 开场仪式时长
+const REGROW_DUR=8;                              // 握拳触发的完整重组生长时长                          // 开场：星独自降临→双触水涟漪→洒星尘→树生长
+let state='idle';                                // idle / tree / name / cloud / wish
+let transFrom='idle',transStart=0,transDur=0,busyUntil=0,pendingScene=null;
+let started=false,userOperated=false;
+let openingDone=false;                            // 开场仪式只播一次，之后回树只做温和快速归位
+let transRegrow=false,pendingOpts=null;           // 完整重组生长仅握拳手势触发；排队时保留该标记
+let swayAmt=0,nebRot=0,nebAmt=0,captureIgnoreSway=false;                 // 稳定期摆转 / 星云旋转（JS 镜像，供捕获位置）
+
+// 捕获当前真实位置：与顶点着色器同一公式（含摆转与星云差速旋转），转换起点零跳变
+function capturePositions(now){
+ const elapsed=(now-transStart)/1000;
+ const out=new Float32Array(N*3);
+ const swayAng=captureIgnoreSway?0:Math.sin(now/1000*0.3)*0.35*swayAmt;
+ for(let i=0;i<N;i++){
+  const j=i*3;
+  const d1=cur.timing[i*4],dur1=cur.timing[i*4+1],d2=cur.timing[i*4+2],dur2=cur.timing[i*4+3];
+  let x,y,z;
+  if(elapsed<d2){
+   const e=easeJS((elapsed-d1)/Math.max(dur1,0.001),0,false);
+   const arcK=4*e*(1-e);
+   x=lerp(cur.start[j],cur.mid[j],e)+cur.arc1[j]*arcK;
+   y=lerp(cur.start[j+1],cur.mid[j+1],e)+cur.arc1[j+1]*arcK;
+   z=lerp(cur.start[j+2],cur.mid[j+2],e)+cur.arc1[j+2]*arcK;
+  }else{
+   const t2=clamp((elapsed-d2)/Math.max(dur2,0.001),0,1);
+   const e=easeJS(t2,1,cur.misc[i*2+1]>0.5);
+   const over=cur.misc[i*2]*Math.sin(Math.PI*smooth(0.72,1,t2));
+   const arcK=4*e*(1-e);
+   x=lerp(cur.mid[j],cur.target[j],e+over)+cur.arc2[j]*arcK;
+   y=lerp(cur.mid[j+1],cur.target[j+1],e+over)+cur.arc2[j+1]*arcK;
+   z=lerp(cur.mid[j+2],cur.target[j+2],e+over)+cur.arc2[j+2]*arcK;
+  }
+  { // 镜像 shader 的 idle/transit 呼吸偏移，保证捕获位置与画面一致
+   const tt=now/1000,sd=seedArr[i];
+   const t2v=clamp((elapsed-d2)/Math.max(dur2,0.001),0,1);
+   const settled=t2v>=0.999?1:0;
+   const g=cur.group[i];
+   const idleAmp=((g>0.5&&g<1.5)||g>2.5)?0.009:0.032;
+   x+=Math.sin(tt*0.5+sd*43)*idleAmp*settled;
+   y+=Math.cos(tt*0.42+sd*61)*idleAmp*0.8*settled;
+   const transit=(1-settled)*(elapsed>=d1?1:0);
+   x+=Math.sin(tt*0.62+sd*53)*0.045*transit;
+   y+=Math.cos(tt*0.55+sd*71)*0.035*transit;
+   z+=Math.sin(tt*0.48+sd*37)*0.03*transit;
+  }
+  if(swayAmt>0.001&&cur.group[i]<0.5){
+   const rx=x-TREE_X,rz=z/0.78;
+   const ca=Math.cos(swayAng),sa=Math.sin(swayAng);
+   x=TREE_X+rx*ca-rz*sa;z=(rx*sa+rz*ca)*0.78;
+  }
+  if(nebAmt>0.001&&cur.group[i]>1.5&&cur.group[i]<2.5){
+   let rx=x,ry=y-0.2;
+   const dist=Math.hypot(rx,ry);
+   const ang=nebRot*1.15/(1+dist*0.55);
+   const ca=Math.cos(ang),sa=Math.sin(ang);
+   const nx=rx*ca-ry*sa,ny=rx*sa+ry*ca;
+   const breath=1+0.045*Math.sin(now/1000*0.21)*nebAmt;
+   x=nx*breath;y=0.2+ny*(2-breath);
+   z+=Math.sin(now/1000*0.3+seedArr[i]*37)*0.03*nebAmt;
+  }
+  { // 镜像 shader 蓄能微抖
+   const ch=pUniforms.uCharge.value,tt=now/1000,sd=seedArr[i];
+   x+=Math.sin(tt*5.0+sd*91)*ch*0.008;
+   y+=Math.cos(tt*4.4+sd*67)*ch*0.008;
+  }
+  out[j]=x;out[j+1]=y;out[j+2]=z;
+ }
+ return out;
+}
+
+// 柔和弧线偏移：垂直于行进方向的轻微隆起 + 一点纵深，幅度克制
+function gentleArc(ax,ay,az,bx,by,bz,amt,out,j){
+ const dx=bx-ax,dy=by-ay;
+ const len=Math.hypot(dx,dy)||1;
+ const side=(Math.random()<0.5?-1:1)*rand(0.4,1)*amt;
+ out[j]=(-dy/len)*side+gauss()*amt*0.3;
+ out[j+1]=Math.abs(dx/len)*side*0.55+rand(0.05,0.3)*amt;   // 略带上浮，如雪尘被微风托起
+ out[j+2]=gauss()*amt*0.8;
+}
 
 function setScene(type,opts={}){
  if(!TARGETS[type])return;
@@ -1789,6 +1833,7 @@ async function enableHands(){
  }
 }
 $('#hand').addEventListener('click',enableHands);
+
 </script>
 </body>
 </html>
