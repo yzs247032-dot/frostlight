@@ -477,7 +477,7 @@ pGeo.setAttribute('aSeed',new THREE.BufferAttribute(seedArr,1));
 
 const pUniforms={
  uTime:{value:0},uElapsed:{value:99},uPixelRatio:{value:Math.min(devicePixelRatio,PIXEL_CAP)},
- uGlow:{value:0.98},uSway:{value:0},uSwayPhase:{value:0},uNebRot:{value:0},uNebAmt:{value:0},
+ uGlow:{value:1.12},uSway:{value:0},uSwayPhase:{value:0},uNebRot:{value:0},uNebAmt:{value:0},
  uCharge:{value:0},uIgnite:{value:-1},uIgniteMode:{value:0},uAwaken:{value:0},
  uTreeAmt:{value:0},uNameAmt:{value:0},uCloudAmt:{value:0},uOpenVis:{value:0},
 };
@@ -597,7 +597,7 @@ const pMat=new THREE.ShaderMaterial({
    float coord=mix((p.y+3.9)/8.2,(p.x-1.6)/3.6,uIgniteMode);
    bright+=exp(-pow((coord-uIgnite)/0.09,2.0))*0.8;
   }
-  vSpark=step(1.02,aSize)*pow(max(0.0,sin(uTime*0.8+aSeed*83.0)),5.0); // 更多星体十字星芒
+  vSpark=step(0.95,aSize)*pow(max(0.0,sin(uTime*0.8+aSeed*83.0)),5.0); // 更多星体十字星芒
   vAlpha=clamp(alpha*tw*bright,0.0,1.05)*uOpenVis; // 开场洒落星尘前主粒子完全隐藏
   vec4 mv=modelViewMatrix*vec4(p,1.0);
   gl_Position=projectionMatrix*mv;
@@ -1505,7 +1505,7 @@ let nameFade=0;
    导演层：星的走位 / 镜头 / 蓄能与点亮波 / 文案阶段
    全部由「当前场景 + 幕内时间」驱动，连续插值，不跳切。
    ================================================================ */
-const camPos=new THREE.Vector3(TREE_X+0.6,1.5,baseCamZ()+2.2);
+const camPos=new THREE.Vector3(0.1,0.95,baseCamZ()-0.2);
 const camLook=new THREE.Vector3(TREE_X,0.05,0);
 let rippleFired1=false,rippleFired2=false,rippleEcho1=false,rippleEcho2=false;
 let captionPhase='';
@@ -1578,28 +1578,7 @@ function starKeyframes(elapsed,stable){
 
 function cameraTarget(elapsed,stable){
  const bz=baseCamZ();
- if(state==='idle')return{pos:new THREE.Vector3(TREE_X+0.6,1.5,bz+2.2),look:new THREE.Vector3(TREE_X,0.05,0)};
- if(state==='tree'){
-  if(transFrom==='idle'&&elapsed<7.8) // 跟随星降临触水洒星尘，星与湖面居中
-   return{pos:new THREE.Vector3(TREE_X+0.5,0.7,bz+0.4),look:new THREE.Vector3(TREE_X,-1.2,0)};
-  if(!stable) // 树生长：缓慢推进，树居中
-   return{pos:new THREE.Vector3(TREE_X+0.45,1.0,bz-0.8),look:new THREE.Vector3(TREE_X,0.1,0)};
-  return{pos:new THREE.Vector3(TREE_X+0.4,0.95,bz-1.7),look:new THREE.Vector3(TREE_X,0.05,0)}; // 稳定：树正居中
- }
- if(state==='name'){ // 自树居中缓慢横移拉开，左树右名对称同框（星云回名字时等树生成后再横移）
-  const t=smooth(transNameOffset+1.2,transNameOffset+5.5,elapsed);
-  return{pos:new THREE.Vector3(lerp(TREE_X+0.4,0.1,t),0.95,lerp(bz-1.7,bz-0.2,t)),
-         look:new THREE.Vector3(lerp(TREE_X,-0.05,t),0.05,0)};
- }
- if(state==='cloud'){
-  if(transFrom==='name'&&elapsed<3.9){ // 先随名字融回，镜头回到圣诞树居中
-   const t=smooth(0.2,3.4,elapsed);
-   return{pos:new THREE.Vector3(lerp(0.1,TREE_X+0.4,t),0.95,lerp(bz-0.2,bz-1.7,t)),
-          look:new THREE.Vector3(lerp(-0.05,TREE_X,t),0.05,0)};
-  }
-  return{pos:new THREE.Vector3(0,1.15,bz+0.9),look:new THREE.Vector3(0,0.15,0)}; // 再拉远，星云居中舒展
- }
- return{pos:new THREE.Vector3(0,0.8,bz-1.5),look:new THREE.Vector3(0,0.05,0)}; // wish 推近居中
+ return{pos:new THREE.Vector3(0.1,0.95,bz-0.2),look:new THREE.Vector3(-0.05,0.05,0)}; // 固定机位，不自动运镜
 }
 
 function phaseCaption(elapsed,stable){
@@ -1918,7 +1897,7 @@ function tick(){
  camPos.lerp(ct.pos,ck);
  camLook.lerp(ct.look,ck);
  camera.position.copy(camPos);
- camera.position.y+=Math.sin(t*0.24)*0.05;   // 极轻的呼吸浮动
+ // 无自动运镜：镜头固定，只有用户拖动才动
  // 自由 3D：仅圣诞树/星云启用，拖动旋转+缩放，其余板块平滑回正保文字可读
  const orbitOn=(state==='tree'||state==='cloud')?1:0;
  orbitAmt+=(orbitOn-orbitAmt)*Math.min(1,dt*2.2);
