@@ -122,17 +122,37 @@ const geo=new THREE.BufferGeometry();
 for(let i=0;i<N;i++){
   positions[i*3]=rand(-12,12);positions[i*3+1]=rand(-7,8);positions[i*3+2]=rand(-7,5);
   targets.set(positions.slice(i*3,i*3+3),i*3);
-  sizes[i]=rand(.45,1.35);phase[i]=rand(0,Math.PI*2);seed[i]=Math.random();
-  const c=new THREE.Color().setHSL(rand(.51,.57),rand(.35,.65),rand(.48,.78));colors.set([c.r,c.g,c.b],i*3);
+  const sr=Math.random();sizes[i]=sr<.7?rand(.42,.92):(sr<.95?rand(.92,1.32):rand(1.45,1.85));phase[i]=rand(0,Math.PI*2);seed[i]=Math.random();
+  const cr=Math.random();let c;
+  if(cr<.07)c=new THREE.Color().setHSL(rand(.095,.125),rand(.48,.6),rand(.64,.76)); // 约7%香槟金
+  else if(cr<.52)c=new THREE.Color().setHSL(rand(.53,.58),rand(.07,.2),rand(.66,.82)); // 银白
+  else c=new THREE.Color().setHSL(rand(.51,.57),rand(.35,.6),rand(.5,.72)); // 冰蓝
+  colors.set([c.r,c.g,c.b],i*3);
 }
 geo.setAttribute('position',new THREE.BufferAttribute(positions,3));
 geo.setAttribute('aSize',new THREE.BufferAttribute(sizes,1));
 geo.setAttribute('aColor',new THREE.BufferAttribute(colors,3));
+geo.setAttribute('aSeed',new THREE.BufferAttribute(seed,1));
 const mat=new THREE.ShaderMaterial({
  transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
- uniforms:{uTime:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,1.8)},uGlow:{value:.72}},
- vertexShader:`attribute float aSize; attribute vec3 aColor; varying vec3 vColor; varying float vAlpha; uniform float uTime; uniform float uPixelRatio;
- void main(){vColor=aColor; vec3 p=position; float tw=0.72+0.28*sin(uTime*1.7+position.y*2.0); vec4 mv=modelViewMatrix*vec4(p,1.0); gl_Position=projectionMatrix*mv; gl_PointSize=aSize*uPixelRatio*tw*(58.0/-mv.z); vAlpha=tw;}`,
+ uniforms:{uTime:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,1.8)},uGlow:{value:.72},uTree:{value:1}},
+ vertexShader:`attribute float aSize; attribute vec3 aColor; attribute float aSeed; varying vec3 vColor; varying float vAlpha; uniform float uTime; uniform float uPixelRatio; uniform float uTree;
+ void main(){vColor=aColor; vec3 p=position;
+  float treeMask=(1.0-smoothstep(-1.7,-1.0,p.x))*uTree;
+  // 约14%粒子绕树轴缓慢螺旋（星尘环绕，不散架）
+  float orbit=step(.86,aSeed)*treeMask;
+  float ang=uTime*.14*(.5+aSeed)*orbit;
+  vec2 rel=vec2(p.x+3.45,p.z/.62); float ca=cos(ang),sa=sin(ang);
+  rel=mat2(ca,-sa,sa,ca)*rel; p.x=-3.45+rel.x; p.z=rel.y*.62;
+  float tw=.78+.22*sin(uTime*(1.1+aSeed*1.3)+aSeed*43.0);
+  // 能量脉冲：亮度带约4s由上至下扫过树体，克制增亮
+  float pulseY=3.7-fract(uTime/4.0)*7.8;
+  float band=exp(-pow((p.y-pulseY)/.55,2.0));
+  // 枝叶光流：沿角度与高度缓慢流动
+  float flow=.5+.5*sin(atan(p.z,p.x+3.45)*3.0+p.y*2.2-uTime*.9);
+  float bright=1.0+band*.3*treeMask+(flow-.5)*.15*treeMask;
+  vec4 mv=modelViewMatrix*vec4(p,1.0); gl_Position=projectionMatrix*mv;
+  gl_PointSize=aSize*uPixelRatio*tw*(58.0/-mv.z); vAlpha=clamp(tw*bright,0.0,1.25);}`,
  fragmentShader:`varying vec3 vColor; varying float vAlpha; uniform float uGlow;
  void main(){vec2 q=gl_PointCoord-.5; float d=length(q); if(d>.5)discard; float core=smoothstep(.5,.05,d); float halo=exp(-d*16.0)*.18; gl_FragColor=vec4(vColor,(core*.5+halo)*vAlpha*uGlow);}`
 });
@@ -142,13 +162,37 @@ const particles=new THREE.Points(geo,mat);scene.add(particles);
 const targetsByScene={};
 function setTarget(i,x,y,z){targetsByScene.current[i*3]=x;targetsByScene.current[i*3+1]=y;targetsByScene.current[i*3+2]=z;}
 function makeTree(){
- const arr=new Float32Array(N*3);
+ const arr=new Float32Array(N*3),LAYERS=9;
+ const layerRadius=l=>.38+2.17*Math.pow(1-l/LAYERS,1.05); // 底2.55 顶层约0.59
+ const layerY=l=>-3.55+l*.78;
  for(let i=0;i<N;i++){
-  const u=Math.random(), y=-3.6+u*7.2, radius=(1-u)*2.55;
-  const a=rand(0,Math.PI*2), r=radius*Math.sqrt(Math.random());
-  let x=Math.cos(a)*r, z=Math.sin(a)*r*.62;
-  // 让粒子更贴近分层枝叶锥体，部分粒子沿螺旋灯带
-  if(i%7===0){const t=u*9*Math.PI; x=Math.cos(t)*radius;z=Math.sin(t)*radius*.62;}
+  const cat=i%100;let x,y,z;
+  // 层选择偏向下层（下层枝叶更繁茂）
+  const layer=Math.min(LAYERS-1,Math.floor(Math.pow(Math.random(),1.25)*LAYERS));
+  const R=layerRadius(layer),yB=layerY(layer);
+  const branches=11-layer; // 下层枝多、上层枝少
+  const bAng=(Math.floor(rand(0,branches))/branches)*Math.PI*2+layer*.72;
+  if(cat<62){ // 枝条粒子：沿枝由内向外，末端下垂、枝端更密
+   const t=Math.pow(Math.random(),.72);
+   const a=bAng+rand(-1,1)*(.16*(1-t)+.035);
+   const r=R*(.1+.9*t)+rand(-.05,.05);
+   x=Math.cos(a)*r;z=Math.sin(a)*r*.62;
+   y=yB+.55-.62*t*t+rand(-.07,.07); // 枝根高、枝端垂，层间留间隙
+  }else if(cat<82){ // 内部填充：较密、靠轴心，给树体纵深
+   const u=Math.random(),yy=-3.5+u*6.8;
+   const rr=(.38+2.17*Math.pow(1-u,1.05))*.55*Math.sqrt(Math.random());
+   const a=rand(0,Math.PI*2);x=Math.cos(a)*rr;z=Math.sin(a)*rr*.62;y=yy;
+  }else if(cat<94){ // 边缘细星尘
+   const a=rand(0,Math.PI*2),r=R*rand(.94,1.1);
+   x=Math.cos(a)*r;z=Math.sin(a)*r*.62;y=yB+rand(-.12,.3);
+  }else if(cat<98){ // 螺旋光带粒子
+   const u=Math.random(),a=u*Math.PI*7;
+   const r=(.38+2.17*Math.pow(1-u,1.05))+ .07;
+   x=Math.cos(a)*r;z=Math.sin(a)*r*.62;y=-3.45+u*6.85;
+  }else{ // 约2%枝端冰晶光点
+   const r=R*rand(1.0,1.06);
+   x=Math.cos(bAng)*r;z=Math.sin(bAng)*r*.62;y=yB-.07+rand(-.04,.04);
+  }
   arr.set([x-3.45,y,z],i*3);
  }
  return arr;
@@ -184,9 +228,9 @@ function setScene(type){
  const target=targetsByScene[type];if(!target)return;
  targetsByScene.current=target.slice();
  document.querySelector('#caption').textContent=({tree:'星光凝聚 · 圣诞树重生',name:'圣诞树正在向李雨锌输送能量',cloud:'万千星尘 · 汇聚成银河星云',wish:'天天开心 · 愿祝福常伴'})[type];
- state=type;transitionStart=performance.now();
+ state=type;transitionStart=performance.now();treeTargetAmt=(type==='tree'||type==='name')?1:0;
 }
-let state='tree',transitionStart=0;
+let state='tree',transitionStart=0,treeTargetAmt=1;
 document.querySelectorAll('[data-scene]').forEach(b=>b.addEventListener('click',()=>setScene(b.dataset.scene)));
 function startExperience(){document.querySelector('#intro').classList.add('hide');setScene('tree');}
 document.querySelector('#start').addEventListener('click',startExperience);
@@ -224,16 +268,30 @@ const lakeRings=[];makeLake();
 
 // 装饰性圣诞星（星云阶段隐藏）
 const starShape=new THREE.Shape();for(let i=0;i<10;i++){const a=Math.PI/2+i*Math.PI/5,r=i%2===0?.58:.25;const x=Math.cos(a)*r,y=Math.sin(a)*r;if(i===0)starShape.moveTo(x,y);else starShape.lineTo(x,y);}starShape.closePath();
-const starMesh=new THREE.Mesh(new THREE.ShapeGeometry(starShape),new THREE.MeshBasicMaterial({color:0xf1fcff,side:THREE.DoubleSide}));
-starMesh.position.set(-3.45,3.85,.1);starMesh.scale.set(1.2,1.2,1.2);scene.add(starMesh);
-const starGlow=new THREE.PointLight(0x9ceaff,2.6,8);starGlow.position.copy(starMesh.position);scene.add(starGlow);
+const starGroup=new THREE.Group();starGroup.position.set(-3.45,3.9,.1);scene.add(starGroup);
+const starOuter=new THREE.Mesh(new THREE.ShapeGeometry(starShape),new THREE.MeshBasicMaterial({color:0x9ceaff,transparent:true,opacity:.26,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));
+starOuter.scale.setScalar(1.65);starGroup.add(starOuter);
+const starInner=new THREE.Mesh(new THREE.ShapeGeometry(starShape),new THREE.MeshBasicMaterial({color:0xf1fcff,side:THREE.DoubleSide}));
+starInner.scale.setScalar(1.12);starGroup.add(starInner);
+const starCore=new THREE.Mesh(new THREE.ShapeGeometry(starShape),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.9,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));
+starCore.scale.setScalar(.5);starCore.position.z=.02;starGroup.add(starCore);
+// 柔光光晕 sprite（程序化径向渐变，不刺眼）
+const glowCanvas=document.createElement('canvas');glowCanvas.width=glowCanvas.height=128;
+const gctx=glowCanvas.getContext('2d');const grad=gctx.createRadialGradient(64,64,0,64,64,64);
+grad.addColorStop(0,'rgba(235,250,255,.85)');grad.addColorStop(.35,'rgba(160,220,255,.32)');grad.addColorStop(1,'rgba(120,200,255,0)');
+gctx.fillStyle=grad;gctx.fillRect(0,0,128,128);
+const starHalo=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(glowCanvas),transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false}));
+starHalo.scale.setScalar(3.1);starHalo.position.z=-.05;starGroup.add(starHalo);
+const starRing=new THREE.Mesh(new THREE.RingGeometry(.92,.95,72),new THREE.MeshBasicMaterial({color:0xbdefff,transparent:true,opacity:.3,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));
+starGroup.add(starRing);
+const starGlow=new THREE.PointLight(0x9ceaff,2.6,8);starGlow.position.copy(starGroup.position);scene.add(starGlow);
 
 // 动画主循环
 const clock=new THREE.Clock();let elapsed=0;
 let bgTX=0,bgTY=0,bgPX=0,bgPY=0;
 addEventListener('pointermove',e=>{bgTX=(e.clientX/innerWidth-.5)*2;bgTY=(e.clientY/innerHeight-.5)*2;},{passive:true});
 function animate(){
- requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.033);elapsed+=dt;mat.uniforms.uTime.value=elapsed;
+ requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.033);elapsed+=dt;mat.uniforms.uTime.value=elapsed;mat.uniforms.uTree.value+=(treeTargetAmt-mat.uniforms.uTree.value)*Math.min(1,dt*1.8);
  const pos=geo.attributes.position.array,target=targetsByScene.current;
  const speed=state==='cloud'?.045:.065;
  for(let i=0;i<N;i++){const j=i*3;const jitter=state==='cloud'?.025:.008;
@@ -246,7 +304,8 @@ function animate(){
  energyDots.attributes.position.needsUpdate=true;
  energyGroup.visible=(state==='name'||state==='tree');
  energyParticles.visible=energyGroup.visible;
- starMesh.visible=state==='tree';starGlow.visible=state==='tree';
+ starGroup.visible=state==='tree';starGlow.visible=state==='tree';
+ if(starGroup.visible){const pulse=1+Math.sin(elapsed*1.6)*.045;starGroup.scale.setScalar(pulse);starOuter.rotation.z=elapsed*.07;starRing.rotation.z=-elapsed*.05;starHalo.material.opacity=.48+Math.sin(elapsed*1.6)*.1;}
  for(const r of lakeRings){const p=(elapsed*.22+r.userData.phase/(Math.PI*2))%1;r.scale.setScalar(.3+p*3.8);r.material.opacity=(1-p)*.18;}
  const sp=snowGeo.attributes.position.array;for(let i=0;i<SNOW;i++){const j=i*3;sp[j+1]-=snowVel[i]*dt;sp[j]+=(Math.sin(elapsed+i)*.12)*dt;if(sp[j+1]<-5){sp[j+1]=9;sp[j]=rand(-13,13);}}snowGeo.attributes.position.needsUpdate=true;
  camera.position.x=Math.sin(elapsed*.08)*.22;camera.position.y=1.65+Math.sin(elapsed*.13)*.08;camera.lookAt(0,0,0);
