@@ -871,10 +871,11 @@ function setScene(type,opts={}){
     // 起点即湖面星尘落点（摊宽不聚团），第一段在湖面汇集，第二段上升成形
     sx=TREE_X+(tx-TREE_X)*1.1+gauss()*0.7;sy=LAKE_Y+rand(0.05,0.6);sz=tz*1.2+gauss()*0.8;
     mx=TREE_X+(tx-TREE_X)*1.25+gauss()*0.85;my=LAKE_Y+rand(0.05,1.5);mz=tz*1.3+gauss()*0.9;
-    if(isTrunk){ // 主干中轴先行：7.25s 起由下向上（order 随高度）完整形成，约9.3s 贯通树尖
+    if(isTrunk){ // 主干由下向上，但不抢跑星星：星7.8s先升起领路，树干尖端约8.8s才出发、约10.3s贯通，始终在星下方
      mx=TREE_X+gauss()*0.35;my=LAKE_Y+rand(0.05,0.5);mz=gauss()*0.4;
-     d1=7.25+order*1.7+seed*0.15;dur1=0.65;
-     d2=d1+dur1;dur2=0.85;
+     const h=clamp(order/0.25,0,1);
+     d1=7.25+h*1.55+seed*0.12;dur1=0.55;
+     d2=d1+dur1;dur2=0.95;
     }else{ // 枝叶随后：上层先展开→中层→下层，层内内→外，冰晶细节最后
      d1=8.85+(1-order)*1.15+seed*0.4;dur1=0.85;
      d2=d1+dur1+radial*0.35+detail*0.35;dur2=1.05;
@@ -1417,24 +1418,19 @@ let nameFade=0;
    float hash(float n){return fract(sin(n*127.1)*43758.5453);}
    void main(){
     float charIdx=floor(aMeta.x),within=fract(aMeta.x);
-    float delay=3.45+charIdx*0.55+within*0.35+aMeta.y*0.3+aSeed*0.15;
-    float k=clamp((uNameT-delay)/2.2,0.0,1.0);
-    float e=k*k*(3.0-2.0*k);
-    vec3 orb=vec3(1.5,0.18,0.3)+vec3(hash(aSeed*3.1)-0.5,hash(aSeed*5.7)-0.5,hash(aSeed*9.3)-0.5)*vec3(1.15,1.0,0.9);
-    // 名字粒子不凭空生成：先藏在树右侧枝叶间，蓄能后沿能量光丝真实飞向汇聚核心，再逐字书写
+    // 名字粒子不凭空生成、也不在中途停留成团：从树枝间被抽出后，
+    // 沿弧形光丝连续流动、直接落入笔画，整段路程不停顿、不堆方块
     vec3 src=vec3(-2.05+hash(aSeed*13.7)*1.15,-1.75+hash(aSeed*17.3)*4.25,(hash(aSeed*19.9)-0.5)*1.5);
-    float depart=1.3+charIdx*0.35+within*0.22+aSeed*0.4;
-    float travel=1.45+hash(aSeed*23.1)*0.55;
-    float tk=clamp((uNameT-depart)/travel,0.0,1.0);
-    float te=tk*tk*(3.0-2.0*tk);
-    vec3 ctrl=vec3(-0.25,1.05+(hash(aSeed*29.3)-0.5)*0.7,0.3+(hash(aSeed*31.7)-0.5)*0.8);
-    vec3 stream=mix(mix(src,ctrl,te),mix(ctrl,orb,te),te); // 二次贝塞尔：树→弧形光丝→核心
-    vec3 p=mix(stream,aTarget,e);
-    p.y+=sin(3.14159*e)*(0.22+0.3*hash(aSeed*7.9));
+    float depart=1.3+charIdx*0.45+within*0.3+aMeta.y*0.2+aSeed*0.35;
+    float journey=2.7+hash(aSeed*23.1)*0.6;
+    float k=clamp((uNameT-depart)/journey,0.0,1.0);
+    float e=k*k*k*(k*(k*6.0-15.0)+10.0); // smootherstep：出发与落笔都柔和，中途持续流动
+    vec3 ctrl=vec3(-0.25+(hash(aSeed*29.3)-0.5)*0.5,1.0+(hash(aSeed*31.7)-0.5)*0.75,0.3+(hash(aSeed*37.1)-0.5)*0.8);
+    vec3 p=mix(mix(src,ctrl,e),mix(ctrl,aTarget,e),e); // 二次贝塞尔：树→弧形光丝→笔画，一气呵成
     p.x+=sin(uTime*0.55+aSeed*43.0)*0.008*step(0.999,k);
     p.y+=cos(uTime*0.46+aSeed*61.0)*0.007*step(0.999,k);
     float born=smoothstep(depart,depart+0.35,uNameT);       // 从树枝间被能量唤出，不在空中突然出现
-    float alpha=mix(born*mix(0.8,0.4,te),1.0,e); // 可见地从树枝抽出一部分能量粒子，剩余整树不重新生成
+    float alpha=mix(born*0.72,1.0,e); // 可见地从树枝抽出一部分能量粒子，剩余整树不重新生成
     float wave=exp(-pow((p.x-(1.7+fract(uTime/5.5)*3.4))/0.42,2.0));
     vColor=mix(vec3(0.82,0.93,1.0),vec3(1.0,0.82,0.48),step(0.92,hash(aSeed*11.7)));
     vColor=mix(vColor,vec3(1.0,0.87,0.6),wave*0.35*step(0.999,k));
@@ -1548,8 +1544,8 @@ function phaseCaption(elapsed,stable){
  if(state==='name'){
   if(elapsed<1.5)return'圣诞树正在蓄能';
   if(elapsed<3.5)return'光丝向右生长';
-  if(elapsed<5)return'星光汇聚成球';
-  if(elapsed<7)return'一笔一画 · 写下李雨锌';
+  if(elapsed<3.2)return'星光沿光丝流动';
+  if(elapsed<6.2)return'一笔一画 · 写下李雨锌';
   return'李雨锌 · 圣诞快乐';
  }
  if(state==='cloud'){
@@ -1780,10 +1776,9 @@ function tick(){
  /* 核心光球：3.5–5s 汇聚变亮，5–7s 随描绘收小，稳定后留一颗柔光 */
  let orbK=0;
  if(state==='name'){
-  if(elapsed<3.5)orbK=smooth(2.9,3.5,elapsed)*0.35;
-  else if(elapsed<5)orbK=0.35+0.65*smooth(3.5,5,elapsed);
-  else if(elapsed<7)orbK=1-0.72*smooth(5,7,elapsed);
-  else orbK=0.28+0.05*Math.sin(t*1.8);
+  if(elapsed<3.2)orbK=smooth(2.2,3.2,elapsed)*0.3;
+  else if(elapsed<6.2)orbK=0.3-0.14*smooth(3.2,6.2,elapsed); // 只作柔和引导，不让粒子停留成团
+  else orbK=0.16+0.03*Math.sin(t*1.8);
  }
  orbShow+=(orbK-orbShow)*(1-Math.exp(-dt*2.2)); // 平滑趋近，离开名字幕柔和收起不瞬灭
  orbSprite.scale.setScalar(0.4+orbShow*2.3);
