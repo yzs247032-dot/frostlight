@@ -1435,7 +1435,7 @@ let nameFade=0;
  for(let i=0;i<COUNT;i++){
   tgt.set([tmpPos[i*3],tmpPos[i*3+1],tmpPos[i*3+2]],i*3);
   meta.set([tmpMeta[i*3+1],tmpMeta[i*3+2],Math.random()],i*3);
-  seed[i]=Math.random();size[i]=rand(0.55,1.08);
+  seed[i]=Math.random();size[i]=rand(0.38,0.78); // 名字粒子更细，不成大块
  }
  const g=new THREE.BufferGeometry();
  g.setAttribute('position',new THREE.BufferAttribute(pos,3));
@@ -1455,16 +1455,19 @@ let nameFade=0;
     // 名字粒子不凭空生成、也不在中途停留成团：从树枝间被抽出后，
     // 沿弧形光丝连续流动、直接落入笔画，整段路程不停顿、不堆方块
     vec3 src=vec3(-2.05+hash(aSeed*13.7)*1.15,-1.75+hash(aSeed*17.3)*4.25,(hash(aSeed*19.9)-0.5)*1.5);
-    float depart=1.3+charIdx*0.45+within*0.3+aMeta.y*0.2+aSeed*0.35;
-    float journey=2.7+hash(aSeed*23.1)*0.6;
+    float depart=1.3+charIdx*0.5+within*0.55+aMeta.y*0.35+aSeed*0.7; // 出发错峰更散
+    float journey=2.6+hash(aSeed*23.1)*1.1;
     float k=clamp((uNameT-depart)/journey,0.0,1.0);
     float e=k*k*k*(k*(k*6.0-15.0)+10.0); // smootherstep：出发与落笔都柔和，中途持续流动
-    vec3 ctrl=vec3(-0.25+(hash(aSeed*29.3)-0.5)*0.5,1.0+(hash(aSeed*31.7)-0.5)*0.75,0.3+(hash(aSeed*37.1)-0.5)*0.8);
+    vec3 ctrl=mix(src,aTarget,0.42+hash(aSeed*29.3)*0.2)+vec3((hash(aSeed*31.7)-0.5)*0.7,0.55+hash(aSeed*37.1)*0.85,(hash(aSeed*41.9)-0.5)*1.1); // 控制点沿途摊开，不挤成一团
     vec3 p=mix(mix(src,ctrl,e),mix(ctrl,aTarget,e),e); // 二次贝塞尔：树→弧形光丝→笔画，一气呵成
+    float transit=sin(3.14159*k);
+    p.y+=sin(uTime*1.3+aSeed*71.0+k*5.0)*0.045*transit; // 途中轻柔起伏，像流水
+    p.x+=cos(uTime*1.1+aSeed*53.0+k*4.0)*0.03*transit;
     p.x+=sin(uTime*0.55+aSeed*43.0)*0.008*step(0.999,k)+sin(uTime*6.8+aSeed*97.0)*0.01*step(0.999,k); // 名字轻微抖动
     p.y+=cos(uTime*0.46+aSeed*61.0)*0.007*step(0.999,k)+cos(uTime*7.6+aSeed*59.0)*0.008*step(0.999,k);
     float born=smoothstep(depart,depart+0.35,uNameT);       // 从树枝间被能量唤出，不在空中突然出现
-    float alpha=mix(born*0.72,1.0,e); // 可见地从树枝抽出一部分能量粒子，剩余整树不重新生成
+    float alpha=mix(born*0.5,1.0,e); // 途中更透，成字才亮 // 可见地从树枝抽出一部分能量粒子，剩余整树不重新生成
     float sizeScale=1.0;
     if(uReturnT>=0.0){
      // 切回圣诞树：名字不淡出消失，笔画粒子逆序松动，沿原光丝连续流回树枝间并融进去
