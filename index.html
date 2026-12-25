@@ -156,6 +156,7 @@ h1{font-size:clamp(26px,6.4vw,50px);font-weight:200;letter-spacing:.34em;text-in
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
 </script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap" rel="stylesheet">
 </head>
 <body>
 <div id="bg" aria-hidden="true">
@@ -342,7 +343,7 @@ function sampleText(text){
  const ctx=c.getContext('2d');
  ctx.clearRect(0,0,c.width,c.height);
  ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';
- ctx.font='700 300px "Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif';
+ ctx.font='300px "ZCOOL KuaiLe","YouYuan","STYuanti","PingFang SC","Microsoft YaHei",sans-serif'; // 少女感圆润快乐体
  ctx.fillText(text,c.width/2,c.height/2+8);
  const data=ctx.getImageData(0,0,c.width,c.height).data;
  const pts=[];let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9;
@@ -438,8 +439,8 @@ for(let i=0;i<N;i++){
  sizeArr[i]=sr<0.7?rand(0.35,0.8):(sr<0.945?rand(0.8,1.14):rand(1.18,1.52)); // 少量大光点作细节
  const cr=Math.random();let c;
  if(cr<0.06)c=new THREE.Color().setHSL(rand(0.095,0.125),rand(0.48,0.6),rand(0.64,0.76)); // 约 6% 香槟金
- else if(cr<0.18)c=new THREE.Color().setHSL(rand(0.92,0.97),rand(0.42,0.62),rand(0.72,0.85)); // 约 12% 柔粉梦幻点缀
- else if(cr<0.58)c=new THREE.Color().setHSL(rand(0.53,0.58),rand(0.06,0.18),rand(0.7,0.86)); // 银白更通透
+ else if(cr<0.28)c=new THREE.Color().setHSL(rand(0.91,0.96),rand(0.55,0.78),rand(0.68,0.82)); // 约 22% 柔粉，明显但不喧宾夺主
+ else if(cr<0.62)c=new THREE.Color().setHSL(rand(0.53,0.58),rand(0.06,0.18),rand(0.7,0.86)); // 银白更通透
  else c=new THREE.Color().setHSL(rand(0.51,0.57),rand(0.38,0.62),rand(0.54,0.74));             // 冰蓝
  colorArr.set([c.r,c.g,c.b],i*3);
 }
@@ -476,7 +477,7 @@ pGeo.setAttribute('aSeed',new THREE.BufferAttribute(seedArr,1));
 
 const pUniforms={
  uTime:{value:0},uElapsed:{value:99},uPixelRatio:{value:Math.min(devicePixelRatio,PIXEL_CAP)},
- uGlow:{value:0.78},uSway:{value:0},uSwayPhase:{value:0},uNebRot:{value:0},uNebAmt:{value:0},
+ uGlow:{value:0.84},uSway:{value:0},uSwayPhase:{value:0},uNebRot:{value:0},uNebAmt:{value:0},
  uCharge:{value:0},uIgnite:{value:-1},uIgniteMode:{value:0},uAwaken:{value:0},
  uTreeAmt:{value:0},uNameAmt:{value:0},uCloudAmt:{value:0},uOpenVis:{value:0},
 };
@@ -524,6 +525,10 @@ const pMat=new THREE.ShaderMaterial({
   if(aGroup>2.5)idleAmp=0.009;
   p.x+=sin(uTime*0.5+aSeed*43.0)*idleAmp*settled;
   p.y+=cos(uTime*0.42+aSeed*61.0)*idleAmp*0.8*settled;
+  if(aGroup>2.5){ // 「天天开心」轻微抖动：活泼但不散字
+   p.x+=sin(uTime*6.5+aSeed*91.0)*0.011*settled;
+   p.y+=cos(uTime*7.3+aSeed*67.0)*0.009*settled;
+  }
   // 运动中分散呼吸：到达前保持个体漂移，不挤成一团（capturePositions 同步镜像）
   float transit=(1.0-smoothstep(0.85,1.0,t2))*smoothstep(aTiming.x,aTiming.x+0.7,uElapsed); // 呼吸偏移渐入渐出，不跳变
   p.x+=sin(uTime*0.62+aSeed*53.0)*0.045*transit;
@@ -562,15 +567,14 @@ const pMat=new THREE.ShaderMaterial({
    float downWave=exp(-pow((p.y-pulseY)/0.78,2.0));
    float awDown=smoothstep(0.12,0.42,uAwaken);
    bright+=downWave*(0.3*uTreeAmt+1.0*awDown); // 能量觉醒：光沿轮廓自上而下传递
-   vColor=mix(vColor,vec3(1.0,0.78,0.36),downWave*0.72*awDown);
+   vColor=mix(vColor,vec3(1.0,0.62,0.82),downWave*0.55*awDown); // 觉醒光波带粉
+   vColor=mix(vColor,vec3(1.0,0.78,0.36),downWave*0.35*awDown);
    float vein=pow(0.5+0.5*sin(atan(p.z,p.x-(${TREE_X.toFixed(2)}))*5.0-p.y*3.4+uTime*0.8),6.0);
    bright+=vein*(0.2*uTreeAmt+0.3*uAwaken);
-   // 装饰灯（香槟金粒子）按高度相位自上而下依次点亮
-   float goldM=smoothstep(0.1,0.36,aColor.r-aColor.b);
-   float decor=goldM*pow(0.5+0.5*sin(uTime*1.15+p.y*1.2+aSeed*6.283),3.0);
-   float awDecor=smoothstep(0.32,0.62,uAwaken);
-   bright+=decor*2.3*awDecor;
-   vColor=mix(vColor,vec3(1.0,0.76,0.32),decor*0.85*awDecor);
+   // 不要装饰灯：粉金粒子像星体一样梦幻闪烁
+   float starM=smoothstep(0.08,0.3,aColor.r-aColor.g);
+   float starTw=starM*pow(0.5+0.5*sin(uTime*0.9+aSeed*83.0),4.0);
+   bright+=starTw*1.1*uAwaken;
   }
   if(aGroup>0.5&&aGroup<1.5){
    float waveX=1.7+fract(uTime/5.5)*3.4;
@@ -593,7 +597,7 @@ const pMat=new THREE.ShaderMaterial({
    float coord=mix((p.y+3.9)/8.2,(p.x-1.6)/3.6,uIgniteMode);
    bright+=exp(-pow((coord-uIgnite)/0.09,2.0))*0.8;
   }
-  vSpark=step(1.14,aSize)*pow(max(0.0,sin(uTime*0.8+aSeed*83.0)),6.0);
+  vSpark=step(1.02,aSize)*pow(max(0.0,sin(uTime*0.8+aSeed*83.0)),5.0); // 更多星体十字星芒
   vAlpha=clamp(alpha*tw*bright,0.0,1.05)*uOpenVis; // 开场洒落星尘前主粒子完全隐藏
   vec4 mv=modelViewMatrix*vec4(p,1.0);
   gl_Position=projectionMatrix*mv;
@@ -609,7 +613,7 @@ const pMat=new THREE.ShaderMaterial({
   if(d>0.5)discard;
   float core=pow(smoothstep(0.5,0.02,d),1.6); // 核心更锐利清晰
   float halo=exp(-d*9.0)*0.16; // 光晕更宽更梦幻
-  float cross=(exp(-abs(q.x)*36.0)+exp(-abs(q.y)*36.0))*0.26*vSpark;
+  float cross=(exp(-abs(q.x)*34.0)+exp(-abs(q.y)*34.0))*0.32*vSpark;
   vec3 col=mix(vColor,vec3(1.0),core*0.35); // 核心提亮通透
   gl_FragColor=vec4(col,(core*0.42+halo*0.85+cross)*vAlpha*uGlow);
  }`,
@@ -1060,10 +1064,11 @@ const starGroup=new THREE.Group();scene.add(starGroup);
   depth:0.22,bevelEnabled:true,bevelThickness:0.07,bevelSize:0.045,bevelSegments:4,curveSegments:4});
  geo.center();
  const outer=new THREE.Mesh(geo,new THREE.MeshPhysicalMaterial({
-  color:0xbfe9ff,transparent:true,opacity:0.92,roughness:0.03,metalness:0.45,
-  clearcoat:1,clearcoatRoughness:0.05,emissive:0x3d7ea6,emissiveIntensity:0.35,
-  flatShading:true,specularIntensity:1.6,iridescence:0.8,iridescenceIOR:1.3,
-  side:THREE.DoubleSide}));
+  color:0xd8f2ff,transparent:true,opacity:0.94,roughness:0.02,metalness:0.15,
+  transmission:0.55,thickness:0.65,attenuationColor:new THREE.Color(0xffc7e3),attenuationDistance:1.4,
+  clearcoat:1,clearcoatRoughness:0.03,emissive:0x4a86b8,emissiveIntensity:0.3,
+  flatShading:true,specularIntensity:2.0,iridescence:1.0,iridescenceIOR:1.35,envMapIntensity:1.6,
+  side:THREE.DoubleSide})); // 真冰晶：透射+衰减粉晕+虹彩切面
  const inner=new THREE.Mesh(geo,new THREE.MeshPhysicalMaterial({
   color:0xeaf7ff,transparent:true,opacity:0.6,roughness:0.04,metalness:0.2,clearcoat:1,flatShading:true,
   emissive:0x9fd4f2,emissiveIntensity:0.85,side:THREE.DoubleSide}));
@@ -1071,7 +1076,7 @@ const starGroup=new THREE.Group();scene.add(starGroup);
  const core=new THREE.Mesh(new THREE.SphereGeometry(0.1,20,16),
   new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.95,
    blending:THREE.AdditiveBlending,depthWrite:false}));
- const halo=makeGlowSprite(1.7,0.42);
+ const halo=makeGlowSprite(1.7,0.42,0xffd9ec); // 粉色光晕
  const ring=new THREE.Mesh(new THREE.RingGeometry(0.62,0.645,72),
   new THREE.MeshBasicMaterial({color:0xbdefff,transparent:true,opacity:0.3,
    side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));
@@ -1085,12 +1090,13 @@ const starGroup=new THREE.Group();scene.add(starGroup);
  const dg=new THREE.BufferGeometry();
  dg.setAttribute('position',new THREE.BufferAttribute(dp,3));
  const dust=new THREE.Points(dg,new THREE.PointsMaterial({
-  color:0xd8f2ff,size:0.045,transparent:true,opacity:0.75,
+  color:0xffc7e3,size:0.045,transparent:true,opacity:0.75,
   blending:THREE.AdditiveBlending,depthWrite:false}));
  dust.name='starDust';
  const edges=new THREE.LineSegments(new THREE.EdgesGeometry(geo,18),
   new THREE.LineBasicMaterial({color:0xeaf7ff,transparent:true,opacity:0.4,
    blending:THREE.AdditiveBlending,depthWrite:false})); // 切面棱线，强化 3D 冰晶厚度感
+ const starLight=new THREE.PointLight(0xffd9ec,2.2,7,1.6);starGroup.add(starLight); // 星光真实照亮周围
  starGroup.add(outer,inner,core,halo,ring,dust,edges);
  starGroup.userData={outer,inner,core,halo,ring,dust,edges};
  starGroup.position.set(TREE_X+2.6,6.4,-2.5);
@@ -1271,7 +1277,7 @@ function makeRibbon(phase,width,opacity,speed,amp,yOff,lag=0){
     float ends=smoothstep(0.0,0.12,vUv.x)*smoothstep(1.0,0.88,vUv.x)
               *smoothstep(uGrow,uGrow-0.2,vUv.x);
     vec3 col=mix(vec3(0.45,0.7,1.0),vec3(0.97,0.99,1.0),core);
-    col=mix(col,vec3(1.0,0.72,0.86),0.18*(1.0-core)*edge); // 光带边缘柔粉
+    col=mix(col,vec3(1.0,0.62,0.82),0.34*(1.0-core)*edge); // 光带边缘柔粉更明显
     float a=(core*0.34+edge*0.13)*clamp(flow,0.55,1.05)*ends*uOpacity*uFade;
     gl_FragColor=vec4(col,a);
    }`});
@@ -1456,8 +1462,8 @@ let nameFade=0;
     float e=k*k*k*(k*(k*6.0-15.0)+10.0); // smootherstep：出发与落笔都柔和，中途持续流动
     vec3 ctrl=vec3(-0.25+(hash(aSeed*29.3)-0.5)*0.5,1.0+(hash(aSeed*31.7)-0.5)*0.75,0.3+(hash(aSeed*37.1)-0.5)*0.8);
     vec3 p=mix(mix(src,ctrl,e),mix(ctrl,aTarget,e),e); // 二次贝塞尔：树→弧形光丝→笔画，一气呵成
-    p.x+=sin(uTime*0.55+aSeed*43.0)*0.008*step(0.999,k);
-    p.y+=cos(uTime*0.46+aSeed*61.0)*0.007*step(0.999,k);
+    p.x+=sin(uTime*0.55+aSeed*43.0)*0.008*step(0.999,k)+sin(uTime*6.8+aSeed*97.0)*0.01*step(0.999,k); // 名字轻微抖动
+    p.y+=cos(uTime*0.46+aSeed*61.0)*0.007*step(0.999,k)+cos(uTime*7.6+aSeed*59.0)*0.008*step(0.999,k);
     float born=smoothstep(depart,depart+0.35,uNameT);       // 从树枝间被能量唤出，不在空中突然出现
     float alpha=mix(born*0.72,1.0,e); // 可见地从树枝抽出一部分能量粒子，剩余整树不重新生成
     float sizeScale=1.0;
@@ -1473,7 +1479,7 @@ let nameFade=0;
      k=rk;
     }
     float wave=exp(-pow((p.x-(1.7+fract(uTime/5.5)*3.4))/0.42,2.0));
-    vColor=mix(vec3(0.82,0.93,1.0),vec3(1.0,0.82,0.48),step(0.92,hash(aSeed*11.7)));
+    vColor=mix(vec3(0.84,0.93,1.0),vec3(1.0,0.62,0.82),step(0.78,hash(aSeed*11.7))); // 名字粉色粒子更明显
     vColor=mix(vColor,vec3(1.0,0.87,0.6),wave*0.35*step(0.999,k));
     vAlpha=alpha*uNameFade*(0.88+0.12*sin(uTime*(0.6+aSeed*0.7)+aSeed*43.0));
     vec4 mv=modelViewMatrix*vec4(p,1.0);
@@ -1486,6 +1492,14 @@ let nameFade=0;
     float soft=exp(-d*d*15.0);
     gl_FragColor=vec4(vColor,soft*0.5*vAlpha);}`});
  const pts=new THREE.Points(g,m);pts.frustumCulled=false;scene.add(pts);
+ if(document.fonts&&document.fonts.load){
+  document.fonts.load('300px "ZCOOL KuaiLe"','李雨锌天天开心').then(()=>{
+   assignText(TARGETS.wish.pos,TARGETS.wish.meta,ALL,'天天开心',0,0.1,4.9,1.35,3);
+   const tp=new Float32Array(COUNT*3),tm=new Float32Array(COUNT*3);
+   assignText(tp,tm,[...Array(COUNT).keys()],'李雨锌',NAME_CX,NAME_CY,3.35,1.3,1);
+   g.attributes.aTarget.array.set(tp);g.attributes.aTarget.needsUpdate=true;
+  }).catch(()=>{});
+ }
 }
 
 /* ================================================================
