@@ -893,9 +893,12 @@ function setScene(type,opts={}){
     dur2=1.55;
     arc1Amt=0.22;arc2Amt=0.13;
    }else if(from==='cloud'||from==='wish'){ // 星云→圣诞树自然生成：星尘先汇向树轴，主干自下而上，枝叶逐层舒展，细节最后
-    mx=lerp(sx,TREE_X+(tx-TREE_X)*0.5,0.45)+gauss()*0.18;my=lerp(sy,ty,0.45)+gauss()*0.18;mz=lerp(sz,tz,0.5)+gauss()*0.2;
-    if(isTrunk){const h=clamp(order/0.25,0,1);d1=0.9+h*1.6+seed*0.15;dur1=1.6;d2=d1+dur1;dur2=1.6;}
-    else{d1=1.6+order*1.5+seed*0.3;dur1=1.7;d2=d1+dur1+radial*0.35+detail*0.25;dur2=1.6;} // 自下而上逐层生成，左右对称不歪
+    // 第一段汇聚：星云粒子先缓缓向树轴收拢成松散光柱（还不是树形，不突然冒出）
+    mx=TREE_X+gauss()*0.55;my=lerp(sy,ty,0.35)+gauss()*0.3;mz=gauss()*0.5;
+    d1=0.3+seed*0.6;dur1=2.1;
+    // 第二段生成：主干自下而上、枝叶自下而上逐层舒展，细节最后，左右对称轴线正直
+    if(isTrunk){const h=clamp(order/0.25,0,1);d2=2.2+h*1.5+seed*0.15;dur2=1.7;}
+    else{d2=2.7+order*1.6+radial*0.35+detail*0.25+seed*0.2;dur2=1.9;}
     a0=1;a1=1;a2=1;arc1Amt=0.07;arc2Amt=0.05;
    }else{ // 按钮/自动回树：不重播仪式、不完整重组，约2秒温和归位成稳定树
     mx=lerp(sx,tx,0.55)+gauss()*0.32;my=lerp(sy,ty,0.55)+gauss()*0.27;mz=lerp(sz,tz,0.55)+gauss()*0.3;
@@ -913,9 +916,12 @@ function setScene(type,opts={}){
     if(from==='tree'){sx=tx;sy=ty;sz=tz;mx=tx;my=ty;mz=tz;d1=0;dur1=0.01;d2=0.01;dur2=0.01;arc1Amt=0;arc2Amt=0;}
     else{ // 星云→名字：圣诞树先自然生成（主干→枝叶→细节），生成后才向名字供能，绝不瞬间出现
      const isTrunk=radial===0&&order<0.3;
-     mx=lerp(sx,TREE_X+(tx-TREE_X)*0.5,0.45)+gauss()*0.18;my=lerp(sy,ty,0.45)+gauss()*0.18;mz=lerp(sz,tz,0.5)+gauss()*0.2;
-     if(isTrunk){const h=clamp(order/0.25,0,1);d1=0.9+h*1.6+seed*0.15;dur1=1.6;d2=d1+dur1;dur2=1.6;}
-     else{d1=1.6+order*1.5+seed*0.3;dur1=1.7;d2=d1+dur1+radial*0.35+detail*0.25;dur2=1.6;} // 自下而上逐层生成，左右对称不歪
+     // 第一段汇聚：星云粒子先缓缓向树轴收拢成松散光柱（还不是树形，不突然冒出）
+     mx=TREE_X+gauss()*0.55;my=lerp(sy,ty,0.35)+gauss()*0.3;mz=gauss()*0.5;
+     d1=0.3+seed*0.6;dur1=2.1;
+     // 第二段生成：主干自下而上、枝叶自下而上逐层舒展，细节最后，左右对称轴线正直
+     if(isTrunk){const h=clamp(order/0.25,0,1);d2=2.2+h*1.5+seed*0.15;dur2=1.7;}
+     else{d2=2.7+order*1.6+radial*0.35+detail*0.25+seed*0.2;dur2=1.9;}
      a0=1;a1=1;a2=1;arc1Amt=0.07;arc2Amt=0.05;
     }
    }else{
@@ -1536,8 +1542,9 @@ function starKeyframes(elapsed,stable){
  if((state==='tree'||state==='name')&&(transFrom==='cloud'||transFrom==='wish')&&!transRegrow){
   // 星云→树/名字：星从星云中心光点缓缓长大升起，树生成后最后落回树顶连接
   const sp=starStartPos||new THREE.Vector3(0,0.35,0.1),sa=starStartAmt||0;
-  const u=clamp((elapsed-2.2)/4.8,0,1),t=u*u*u*(u*(u*6-15)+10); // 星等树生成大半后才升起落顶
-  return{pos:new THREE.Vector3(lerp(sp.x,TREE_X,t),lerp(sp.y,STAR_TOP_Y,t)+Math.sin(t*Math.PI)*0.45,lerp(sp.z,0.1,t)),amt:lerp(sa,1,t),direct:true};
+  const u=clamp((elapsed-2.6)/4.6,0,1),t=u*u*u*(u*(u*6-15)+10); // 星等汇聚完成后才从光点缓缓长大升起
+  const tx2=clamp(u*2.2,0,1),xt=tx2*tx2*(3-2*tx2); // 横向先对齐树轴（星还很小时），之后只沿轴线升起，不与树尖错位
+  return{pos:new THREE.Vector3(lerp(sp.x,TREE_X,xt),lerp(sp.y,STAR_TOP_Y,t)+Math.sin(t*Math.PI)*0.3,lerp(sp.z,0.1,t)),amt:lerp(sa,1,Math.pow(t,1.4)),direct:true}; // 显现先极慢后渐亮，不突然冒出
  }
  // wish：星不在场，只剩祝福流光
  return{pos:new THREE.Vector3(-1.2,3.4,0.1),amt:0};
