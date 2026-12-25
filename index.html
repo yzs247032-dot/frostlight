@@ -828,17 +828,25 @@ function gentleArc(ax,ay,az,bx,by,bz,amt,out,j){
 function setScene(type,opts={}){
  if(!TARGETS[type])return;
  const now=performance.now();
- if(now<busyUntil&&type!==state){pendingScene=type;pendingOpts=opts;director.queue(type,opts);return;} // 转换锁：只排队最新（含握拳重组标记）
- if(type===state&&now<busyUntil){pendingScene=null;pendingOpts=null;return;} // 点回当前幕=取消排队
- if(type===state&&!opts.regrow&&!opts.opening)return; // 已在该幕不重演转换（握拳重组除外）
+ if(type===state&&!opts.regrow&&!opts.opening)return; // 已在该幕不重演；其余任何时刻可打断切换，从当前真实粒子位置出发
  pendingScene=null;pendingOpts=null;
  const opening=!!opts.opening&&!openingDone;   // 开场只播一次，任何方式都不能重播
  if(opening)openingDone=true;
- const from=state;
+ // 有效来源：转换未完成时按画面真实形态归类，避免半成品被当成完整板块处理
+ const prevElapsed=transStart?(now-transStart)/1000:99,prevStable=prevElapsed>=transDur;
+ let from=state;
+ if(!prevStable&&state!=='idle'){
+  if(state==='name'&&prevElapsed<transNameOffset+6)from='cloud'; // 名字未成形：粒子尚在汇聚，按星尘处理
+  else if(state==='tree'&&transFrom==='name'&&type==='cloud')from='name'; // 名字融回途中去星云：继续融回再散开
+  else if(state==='cloud'&&transFrom==='name'&&prevElapsed<3.9&&type==='name')from='tree'; // 融回途中回名字：树完整，重新供能
+  else if(state==='tree')from='cloud'; // 树生成/重组途中：按星尘汇聚处理
+  else if(state==='cloud'&&type!=='wish')from='cloud';
+ }
+ if(state==='idle'&&type!=='tree')from='cloud';
  transRegrow=type==='tree'&&!!opts.regrow&&!opening; // 完整重组仅握拳；按钮/自动回树走快速归位
  transFrom=from;state=type;
  transNameOffset=(type==='name'&&(from==='cloud'||from==='wish'))?5.0:0; // 星云→名字：先自然生成圣诞树，再开始供能写名字
- transDur=opening?OPENING_DUR:(transRegrow?REGROW_DUR:DUR[type]+((type==='cloud'&&from==='name')?3.9:0)+transNameOffset+((type==='tree'&&(from==='cloud'||from==='wish'))?5.0:0)); // 星云→树自然生成约7.2秒
+ transDur=opening?OPENING_DUR:(transRegrow?REGROW_DUR:DUR[type]+(type==='wish'?1.6:0)+((type==='cloud'&&from==='name')?3.9:0)+transNameOffset+((type==='tree'&&(from==='cloud'||from==='wish'))?5.0:0)); // 星云→树自然生成约7.2秒
  if(typeof starGroup!=='undefined'){starStartPos=starGroup.position.clone();starStartAmt=starAmt;} // 星从当前真实位置/大小出发，退场入场不卡顿
  transStart=now;busyUntil=now+transDur*1000;
  director.enterScene(type,{regrow:transRegrow,opening},transDur,from);
@@ -966,16 +974,16 @@ function setScene(type,opts={}){
   }else{ // wish
    /* 幕6 祝福：星云核心变亮（主循环）→ 粒子先向核心轻拢 →
       逐字错峰笔画书写「天天开心」→ 稳定流光。 */
-   // 先引导光：粒子先抵达笔画附近形成淡轨迹，再填充成字
-   mx=lerp(sx,tx,0.72)+gauss()*0.58;
-   my=lerp(sy,ty,0.72)+gauss()*0.48;
-   mz=lerp(sz,tz,0.66)+gauss()*0.55;
-   a0=1;a1=0.32;a2=1;
-   d1=0.35+seed*0.45;dur1=1.65;
+   // 先消散：原形态松动漂开成星尘（不直接变形），再聚拢逐字书写「天天开心」
+   mx=lerp(sx,0,0.35)+gauss()*1.15;
+   my=lerp(sy,0.35,0.3)+gauss()*0.85;
+   mz=sz+gauss()*0.8;
+   a0=1;a1=0.55;a2=1;
+   d1=0.3+seed*0.5;dur1=2.0;
    const charIdx=Math.floor(order),within=order-charIdx;
-   d2=Math.max(2.05+charIdx*0.52+within*0.45+radial*0.38+seed*0.14,d1+dur1+0.05);
-   dur2=2.15+detail*0.4;
-   arc1Amt=0.18;arc2Amt=0.16;
+   d2=2.5+charIdx*0.52+within*0.45+radial*0.38+seed*0.14;
+   dur2=2.2+detail*0.4;
+   arc1Amt=0.14;arc2Amt=0.12;
   }
 
   cur.start[j]=sx;cur.start[j+1]=sy;cur.start[j+2]=sz;
@@ -1546,8 +1554,10 @@ function starKeyframes(elapsed,stable){
   const tx2=clamp(u*2.2,0,1),xt=tx2*tx2*(3-2*tx2); // 横向先对齐树轴（星还很小时），之后只沿轴线升起，不与树尖错位
   return{pos:new THREE.Vector3(lerp(sp.x,TREE_X,xt),lerp(sp.y,STAR_TOP_Y,t)+Math.sin(t*Math.PI)*0.3,lerp(sp.z,0.1,t)),amt:lerp(sa,1,Math.pow(t,1.4)),direct:true}; // 显现先极慢后渐亮，不突然冒出
  }
- // wish：星不在场，只剩祝福流光
- return{pos:new THREE.Vector3(-1.2,3.4,0.1),amt:0};
+ // wish：星从真实起点平滑滑向中心缩小淡入星尘，不瞬移不卡顿
+ const sp=starStartPos||new THREE.Vector3(TREE_X,STAR_TOP_Y,0.1),sa=starStartAmt||0;
+ const u=clamp(elapsed/3.6,0,1),t=u*u*u*(u*(u*6-15)+10);
+ return{pos:new THREE.Vector3(lerp(sp.x,0,t),lerp(sp.y,0.35,t)+Math.sin(t*Math.PI)*0.35,lerp(sp.z,0.1,t)),amt:sa*(1-t),direct:true};
 }
 
 function cameraTarget(elapsed,stable){
@@ -1587,10 +1597,11 @@ function phaseCaption(elapsed,stable){
   if(!stable)return'星落树顶 · 能量觉醒';
   return'圣诞树 · 能量觉醒';
  }
- if(state==='name'){
-  if(elapsed<1.5)return'圣诞树正在蓄能';
-  if(elapsed<3.2)return'星光沿光丝流动';
-  if(elapsed<6.2)return'一笔一画 · 写下李雨锌';
+ if(state==='name'){const ne=elapsed-transNameOffset;
+  if(ne<0)return'星尘汇聚 · 圣诞树生成';
+  if(ne<1.5)return'圣诞树正在蓄能';
+  if(ne<3.2)return'星光沿光丝流动';
+  if(ne<6.2)return'一笔一画 · 写下李雨锌';
   return'李雨锌 · 圣诞快乐';
  }
  if(state==='cloud'){
