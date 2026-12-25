@@ -302,7 +302,7 @@ function animate(){
  const epos=energyDots.attributes.position.array;
  for(let i=0;i<ED;i++){const t=(i/ED+elapsed*.22)%1;const a=t*Math.PI*4+i*.03;const x=-1.75+t*3.55,y=.55+Math.sin(a)*.38,z=Math.cos(a)*.25;epos.set([x,y,z],i*3);}
  energyDots.attributes.position.needsUpdate=true;
- energyGroup.visible=(state==='name'||state==='tree');
+ energyGroup.visible=(state==='name');
  energyParticles.visible=energyGroup.visible;
  starGroup.visible=state==='tree';starGlow.visible=state==='tree';
  if(starGroup.visible){const pulse=1+Math.sin(elapsed*1.6)*.045;starGroup.scale.setScalar(pulse);starOuter.rotation.z=elapsed*.07;starRing.rotation.z=-elapsed*.05;starHalo.material.opacity=.48+Math.sin(elapsed*1.6)*.1;}
