@@ -1389,7 +1389,7 @@ if(!LOWQ&&!REDUCED)for(let i=0;i<3;i++){
    名字能量粒子（独立系统）：整棵圣诞树不抽粒子、不重组；
    能量光丝汇聚成核心后，这批新粒子逐字沿笔画形成「李雨锌」。
    ================================================================ */
-const nameUniforms={uTime:{value:0},uNameT:{value:0},uNameFade:{value:0},
+const nameUniforms={uTime:{value:0},uNameT:{value:0},uNameFade:{value:0},uReturnT:{value:-1},
  uPixelRatio:{value:Math.min(devicePixelRatio,PIXEL_CAP)}};
 let nameFade=0;
 {
@@ -1413,7 +1413,7 @@ let nameFade=0;
   uniforms:nameUniforms,
   vertexShader:`
    attribute vec3 aTarget;attribute vec3 aMeta;attribute float aSeed;attribute float aSize;
-   uniform float uTime;uniform float uNameT;uniform float uNameFade;uniform float uPixelRatio;
+   uniform float uTime;uniform float uNameT;uniform float uNameFade;uniform float uReturnT;uniform float uPixelRatio;
    varying vec3 vColor;varying float vAlpha;
    float hash(float n){return fract(sin(n*127.1)*43758.5453);}
    void main(){
@@ -1431,13 +1431,25 @@ let nameFade=0;
     p.y+=cos(uTime*0.46+aSeed*61.0)*0.007*step(0.999,k);
     float born=smoothstep(depart,depart+0.35,uNameT);       // 从树枝间被能量唤出，不在空中突然出现
     float alpha=mix(born*0.72,1.0,e); // 可见地从树枝抽出一部分能量粒子，剩余整树不重新生成
+    float sizeScale=1.0;
+    if(uReturnT>=0.0){
+     // 切回圣诞树：名字不淡出消失，笔画粒子逆序松动，沿原光丝连续流回树枝间并融进去
+     float rDepart=(2.0-charIdx)*0.38+(1.0-within)*0.25+aMeta.y*0.18+aSeed*0.3;
+     float rJourney=2.5+hash(aSeed*41.3)*0.55;
+     float rk=clamp((uReturnT-rDepart)/rJourney,0.0,1.0);
+     float re=rk*rk*rk*(rk*(rk*6.0-15.0)+10.0);
+     p=mix(mix(aTarget,ctrl,re),mix(ctrl,src,re),re);
+     alpha=1.0-smoothstep(0.72,1.0,rk); // 进入枝叶后柔和融入，不停留成团
+     sizeScale=mix(1.0,0.55,re);
+     k=rk;
+    }
     float wave=exp(-pow((p.x-(1.7+fract(uTime/5.5)*3.4))/0.42,2.0));
     vColor=mix(vec3(0.82,0.93,1.0),vec3(1.0,0.82,0.48),step(0.92,hash(aSeed*11.7)));
     vColor=mix(vColor,vec3(1.0,0.87,0.6),wave*0.35*step(0.999,k));
     vAlpha=alpha*uNameFade*(0.88+0.12*sin(uTime*(0.6+aSeed*0.7)+aSeed*43.0));
     vec4 mv=modelViewMatrix*vec4(p,1.0);
     gl_Position=projectionMatrix*mv;
-    gl_PointSize=aSize*uPixelRatio*(58.0/max(1.0,-mv.z));
+    gl_PointSize=aSize*sizeScale*uPixelRatio*(58.0/max(1.0,-mv.z));
    }`,
   fragmentShader:`
    varying vec3 vColor;varying float vAlpha;
@@ -1543,7 +1555,6 @@ function phaseCaption(elapsed,stable){
  }
  if(state==='name'){
   if(elapsed<1.5)return'圣诞树正在蓄能';
-  if(elapsed<3.5)return'光丝向右生长';
   if(elapsed<3.2)return'星光沿光丝流动';
   if(elapsed<6.2)return'一笔一画 · 写下李雨锌';
   return'李雨锌 · 圣诞快乐';
@@ -1558,6 +1569,7 @@ function phaseCaption(elapsed,stable){
   if(!stable)return'一笔一画 · 书写祝福';
   return'天天开心 · 愿祝福常伴';
  }
+ if(state==='tree'&&transFrom==='name'&&elapsed<3.9)return'星光融回圣诞树';
  if(state==='tree')return stable?'圣诞树 · 能量觉醒':(transRegrow?'星光重聚 · 圣诞树重生':'星光归位 · 圣诞树');
  return $('#caption').textContent;
 }
@@ -1613,7 +1625,7 @@ function tick(){
  /* 第一→第二板块无缝交接：不调用 setScene、不重新捕获/分配树粒子；
     星落顶连接的最后约1.5秒特效层已重叠渐入，同一棵树原地锁定进入觉醒。 */
  const openingHandoff=state==='tree'&&transFrom==='idle'&&elapsed>=13.1;
- const awakenTarget=((state==='tree'&&(stable||openingHandoff))||state==='name')?1:0; // 名字幕整树继续觉醒供能，不重组
+ const awakenTarget=((state==='tree'&&(stable||openingHandoff||transFrom==='name'))||state==='name')?1:0; // 名字幕整树继续觉醒供能，不重组
  awakenAmt+=(awakenTarget-awakenAmt)*Math.min(1,dt*(awakenTarget?0.3:1.0)); // 约5秒分阶段觉醒后进入稳定循环
  if(awakenAmt<0.001)awakenAmt=awakenTarget?awakenAmt:0;
  pUniforms.uAwaken.value=awakenAmt;
@@ -1758,9 +1770,11 @@ function tick(){
  }
 
  /* 能量光带：名字场景 1.5–3.5s 生长，之后持续循环；离开时柔和收起 */
- const energyTarget=(state==='name'&&elapsed>1.45)?1:0;
+ const returning=state==='tree'&&transFrom==='name'&&!transRegrow;
+ const energyTarget=((state==='name'&&elapsed>1.45)||(returning&&elapsed<3.4))?1:0;
  energyFade+=(energyTarget-energyFade)*Math.min(1,dt*(energyTarget?1.4:1.1));
  if(state==='name')energyGrow=smooth(1.5,3.5,elapsed);
+ else if(returning)energyGrow=1-smooth(0.35,3.3,elapsed); // 光丝随粒子一起收回树身
  else if(energyFade<0.02)energyGrow=0;
  for(const m of ribbonMats){
   m.uniforms.uTime.value=t;
@@ -1769,8 +1783,9 @@ function tick(){
   m.uniforms.uGrow.value=clamp((energyGrow-lag)/(1-lag),0,1); // 主光丝领先，辅助随后
  }
  eUniforms.uTime.value=t;eUniforms.uFade.value=energyFade;eUniforms.uGrow.value=energyGrow;
- nameFade+=(((state==='name')?1:0)-nameFade)*Math.min(1,dt*1.6);
+ nameFade+=(((state==='name'||(returning&&elapsed<3.9))?1:0)-nameFade)*Math.min(1,dt*1.6);
  nameUniforms.uTime.value=t;
+ nameUniforms.uReturnT.value=returning?elapsed:-1;
  nameUniforms.uNameT.value=state==='name'?elapsed:99;
  nameUniforms.uNameFade.value=nameFade;
  /* 核心光球：3.5–5s 汇聚变亮，5–7s 随描绘收小，稳定后留一颗柔光 */
