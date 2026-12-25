@@ -72,19 +72,19 @@ const geo=new THREE.BufferGeometry();
 for(let i=0;i<N;i++){
   positions[i*3]=rand(-12,12);positions[i*3+1]=rand(-7,8);positions[i*3+2]=rand(-7,5);
   targets.set(positions.slice(i*3,i*3+3),i*3);
-  sizes[i]=rand(.65,2.3);phase[i]=rand(0,Math.PI*2);seed[i]=Math.random();
-  const c=new THREE.Color().setHSL(rand(.51,.57),rand(.35,.72),rand(.65,.95));colors.set([c.r,c.g,c.b],i*3);
+  sizes[i]=rand(.45,1.35);phase[i]=rand(0,Math.PI*2);seed[i]=Math.random();
+  const c=new THREE.Color().setHSL(rand(.51,.57),rand(.35,.65),rand(.48,.78));colors.set([c.r,c.g,c.b],i*3);
 }
 geo.setAttribute('position',new THREE.BufferAttribute(positions,3));
 geo.setAttribute('aSize',new THREE.BufferAttribute(sizes,1));
 geo.setAttribute('aColor',new THREE.BufferAttribute(colors,3));
 const mat=new THREE.ShaderMaterial({
  transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
- uniforms:{uTime:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,1.8)},uGlow:{value:1}},
+ uniforms:{uTime:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,1.8)},uGlow:{value:.72}},
  vertexShader:`attribute float aSize; attribute vec3 aColor; varying vec3 vColor; varying float vAlpha; uniform float uTime; uniform float uPixelRatio;
- void main(){vColor=aColor; vec3 p=position; float tw=0.72+0.28*sin(uTime*1.7+position.y*2.0); vec4 mv=modelViewMatrix*vec4(p,1.0); gl_Position=projectionMatrix*mv; gl_PointSize=aSize*uPixelRatio*tw*(300.0/-mv.z); vAlpha=tw;}`,
+ void main(){vColor=aColor; vec3 p=position; float tw=0.72+0.28*sin(uTime*1.7+position.y*2.0); vec4 mv=modelViewMatrix*vec4(p,1.0); gl_Position=projectionMatrix*mv; gl_PointSize=aSize*uPixelRatio*tw*(58.0/-mv.z); vAlpha=tw;}`,
  fragmentShader:`varying vec3 vColor; varying float vAlpha; uniform float uGlow;
- void main(){vec2 q=gl_PointCoord-.5; float d=length(q); if(d>.5)discard; float core=smoothstep(.5,.02,d); float halo=exp(-d*13.0)*.35; gl_FragColor=vec4(vColor,(core*.75+halo)*vAlpha*uGlow);}`
+ void main(){vec2 q=gl_PointCoord-.5; float d=length(q); if(d>.5)discard; float core=smoothstep(.5,.05,d); float halo=exp(-d*16.0)*.18; gl_FragColor=vec4(vColor,(core*.5+halo)*vAlpha*uGlow);}`
 });
 const particles=new THREE.Points(geo,mat);scene.add(particles);
 
