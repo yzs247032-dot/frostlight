@@ -437,9 +437,10 @@ for(let i=0;i<N;i++){
  const sr=Math.random();
  sizeArr[i]=sr<0.7?rand(0.35,0.8):(sr<0.945?rand(0.8,1.14):rand(1.18,1.52)); // 少量大光点作细节
  const cr=Math.random();let c;
- if(cr<0.07)c=new THREE.Color().setHSL(rand(0.095,0.125),rand(0.48,0.6),rand(0.64,0.76)); // 约 7% 香槟金
- else if(cr<0.52)c=new THREE.Color().setHSL(rand(0.53,0.58),rand(0.07,0.2),rand(0.66,0.82)); // 银白
- else c=new THREE.Color().setHSL(rand(0.51,0.57),rand(0.35,0.6),rand(0.5,0.72));             // 冰蓝
+ if(cr<0.06)c=new THREE.Color().setHSL(rand(0.095,0.125),rand(0.48,0.6),rand(0.64,0.76)); // 约 6% 香槟金
+ else if(cr<0.18)c=new THREE.Color().setHSL(rand(0.92,0.97),rand(0.42,0.62),rand(0.72,0.85)); // 约 12% 柔粉梦幻点缀
+ else if(cr<0.58)c=new THREE.Color().setHSL(rand(0.53,0.58),rand(0.06,0.18),rand(0.7,0.86)); // 银白更通透
+ else c=new THREE.Color().setHSL(rand(0.51,0.57),rand(0.38,0.62),rand(0.54,0.74));             // 冰蓝
  colorArr.set([c.r,c.g,c.b],i*3);
 }
 // CPU 侧镜像数组：转换开始时据此捕获当前真实位置（含摆转/星云旋转），杜绝跳变
@@ -475,7 +476,7 @@ pGeo.setAttribute('aSeed',new THREE.BufferAttribute(seedArr,1));
 
 const pUniforms={
  uTime:{value:0},uElapsed:{value:99},uPixelRatio:{value:Math.min(devicePixelRatio,PIXEL_CAP)},
- uGlow:{value:0.72},uSway:{value:0},uSwayPhase:{value:0},uNebRot:{value:0},uNebAmt:{value:0},
+ uGlow:{value:0.78},uSway:{value:0},uSwayPhase:{value:0},uNebRot:{value:0},uNebAmt:{value:0},
  uCharge:{value:0},uIgnite:{value:-1},uIgniteMode:{value:0},uAwaken:{value:0},
  uTreeAmt:{value:0},uNameAmt:{value:0},uCloudAmt:{value:0},uOpenVis:{value:0},
 };
@@ -606,10 +607,11 @@ const pMat=new THREE.ShaderMaterial({
   vec2 q=gl_PointCoord-0.5;
   float d=length(q);
   if(d>0.5)discard;
-  float core=smoothstep(0.5,0.05,d);
-  float halo=exp(-d*15.0)*0.2;
-  float cross=(exp(-abs(q.x)*32.0)+exp(-abs(q.y)*32.0))*0.18*vSpark;
-  gl_FragColor=vec4(vColor,(core*0.37+halo*0.8+cross)*vAlpha*uGlow);
+  float core=pow(smoothstep(0.5,0.02,d),1.6); // 核心更锐利清晰
+  float halo=exp(-d*9.0)*0.16; // 光晕更宽更梦幻
+  float cross=(exp(-abs(q.x)*36.0)+exp(-abs(q.y)*36.0))*0.26*vSpark;
+  vec3 col=mix(vColor,vec3(1.0),core*0.35); // 核心提亮通透
+  gl_FragColor=vec4(col,(core*0.42+halo*0.85+cross)*vAlpha*uGlow);
  }`,
 });
 const particles=new THREE.Points(pGeo,pMat);
@@ -1268,7 +1270,8 @@ function makeRibbon(phase,width,opacity,speed,amp,yOff,lag=0){
     // 生长前锋柔和裁剪：光丝逐条向右生长，未长到之处完全空白
     float ends=smoothstep(0.0,0.12,vUv.x)*smoothstep(1.0,0.88,vUv.x)
               *smoothstep(uGrow,uGrow-0.2,vUv.x);
-    vec3 col=mix(vec3(0.35,0.72,1.0),vec3(0.96,0.99,1.0),core);
+    vec3 col=mix(vec3(0.45,0.7,1.0),vec3(0.97,0.99,1.0),core);
+    col=mix(col,vec3(1.0,0.72,0.86),0.18*(1.0-core)*edge); // 光带边缘柔粉
     float a=(core*0.34+edge*0.13)*clamp(flow,0.55,1.05)*ends*uOpacity*uFade;
     gl_FragColor=vec4(col,a);
    }`});
