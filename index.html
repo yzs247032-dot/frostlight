@@ -843,17 +843,17 @@ function setScene(type,opts={}){
   else if(state==='cloud'&&type!=='wish')from='cloud';
  }
  if(state==='idle'&&type!=='tree')from='cloud';
+ // 必须先按旧转换的时钟捕获当前真实粒子位置，再重置时钟；顺序反了会把粒子打回上一段起点（塌堆 bug 根源）
+ captureIgnoreSway=true;
+ const startPos=capturePositions(now);
+ captureIgnoreSway=false;
+ if(typeof starGroup!=='undefined'){starStartPos=starGroup.position.clone();starStartAmt=starAmt;}
  transRegrow=type==='tree'&&!!opts.regrow&&!opening; // 完整重组仅握拳；按钮/自动回树走快速归位
  transFrom=from;state=type;
  transNameOffset=(type==='name'&&(from==='cloud'||from==='wish'))?5.0:0; // 星云→名字：先自然生成圣诞树，再开始供能写名字
  transDur=opening?OPENING_DUR:(transRegrow?REGROW_DUR:DUR[type]+(type==='wish'?1.6:0)+((type==='cloud'&&from==='name')?3.9:0)+transNameOffset+((type==='tree'&&(from==='cloud'||from==='wish'))?5.0:0)); // 星云→树自然生成约7.2秒
- if(typeof starGroup!=='undefined'){starStartPos=starGroup.position.clone();starStartAmt=starAmt;} // 星从当前真实位置/大小出发，退场入场不卡顿
  transStart=now;busyUntil=now+transDur*1000;
  director.enterScene(type,{regrow:transRegrow,opening},transDur,from);
-
- captureIgnoreSway=true; // 起点取正直树身，摆转由着色器以冻结相位继续施加并平滑衰减，永不冻结成歪树
- const startPos=capturePositions(now);
- captureIgnoreSway=false;
  const tgt=TARGETS[type],fromMeta=TARGETS[from]?TARGETS[from].meta:null;
  // 摆转量保留、相位冻结，tick 中平滑衰减回正（名字→星云/树→星云都不歪）
  nebAmt=0;nebRot=0;
