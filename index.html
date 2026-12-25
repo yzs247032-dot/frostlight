@@ -141,8 +141,8 @@ geo.setAttribute('aSeed',new THREE.BufferAttribute(seed,1));
 geo.setAttribute('aSpeed',new THREE.BufferAttribute(speeds,1));
 const mat=new THREE.ShaderMaterial({
  transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
- uniforms:{uTime:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,PIXEL_CAP)},uGlow:{value:.75},uTree:{value:1},uName:{value:0},uCloud:{value:0}},
- vertexShader:`attribute float aSize; attribute vec3 aColor; attribute float aSeed; varying vec3 vColor; varying float vAlpha; uniform float uTime; uniform float uPixelRatio; uniform float uTree; uniform float uName; uniform float uCloud; attribute float aSpeed; varying float vSpark;
+ uniforms:{uTime:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,PIXEL_CAP)},uGlow:{value:.75},uTree:{value:1},uName:{value:0},uCloud:{value:0},uCharge:{value:0},uIgnite:{value:-1}},
+ vertexShader:`attribute float aSize; attribute vec3 aColor; attribute float aSeed; varying vec3 vColor; varying float vAlpha; uniform float uTime; uniform float uPixelRatio; uniform float uTree; uniform float uName; uniform float uCloud; uniform float uCharge; uniform float uIgnite; attribute float aSpeed; varying float vSpark;
  void main(){vColor=aColor; vec3 p=position;
   float treeMask=(1.0-smoothstep(-1.7,-1.0,p.x))*uTree;
   // 约14%粒子绕树轴缓慢螺旋（星尘环绕，不散架）
@@ -172,6 +172,12 @@ const mat=new THREE.ShaderMaterial({
   float cloudR2=pow(p.x/1.25,2.0)+pow((p.y-.2)/.75,2.0);
   bright+=uCloud*(exp(-cloudR2*.55)*.46+.05*sin(uTime*.6+aSeed*20.0));
   bright+=aSpeed*.52; // 拖尾近似：运动越快越亮
+  // 蓄能/失稳：转换前置阶段原地脉动增亮+微抖（不瞬移不淡出）
+  bright+=uCharge*(.32+.28*sin(uTime*13.0+aSeed*47.0));
+  p.x+=sin(uTime*17.0+aSeed*91.0)*uCharge*.018; p.y+=cos(uTime*15.0+aSeed*67.0)*uCharge*.018;
+  // 全树点亮波：星落树顶后亮带自下而上扫过
+  float igniteY=-3.9+uIgnite*8.4;
+  bright+=exp(-pow((p.y-igniteY)/.75,2.0))*step(0.0,uIgnite)*step(uIgnite,1.0)*.85*treeMask;
   vSpark=step(1.32,aSize)*pow(max(0.0,sin(uTime*1.6+aSeed*83.0)),6.0); // 少量星芒闪点
   vec4 mv=modelViewMatrix*vec4(p,1.0); gl_Position=projectionMatrix*mv;
   gl_PointSize=aSize*uPixelRatio*tw*(58.0/-mv.z)*(1.0+wave*.25*nameMask)*(1.0+aSpeed*.42+vSpark*.9); vAlpha=clamp(tw*bright,0.0,1.35);}`,
@@ -259,31 +265,50 @@ const treeTarget=makeTree(), nameTarget=makeTreeName(), cloudTarget=makeCloud(),
 targetsByScene.tree=treeTarget;targetsByScene.name=nameTarget;targetsByScene.cloud=cloudTarget;targetsByScene.wish=wishTarget;
 targetsByScene.current=treeTarget.slice();
 const delayArr=new Float32Array(N),startDist=new Float32Array(N).fill(1),cloudSpin=new Float32Array(N);
-let transT0=performance.now(),cloudTargetAmt=0,shockMesh=null,shockT=9;
+let transT0=performance.now(),cloudTargetAmt=0,shockMesh=null,shockT=9,transFrom='tree',transType='tree',shockQueue=[];
 
 function setScene(type){
  const target=targetsByScene[type];if(!target)return;
- // 解体/凝聚时序：逐粒子延迟脱离，真实轨迹而非瞬移
+ const from=state;transFrom=from;transType=type;
+ // 分阶段时间轴：蓄能(约0.45s原地响应)→脉冲启动→结构形成(独立延迟/弧线)→细节补全(大光点/金点最后)→稳定
  const pos=geo.attributes.position.array;
- for(let i=0;i<N;i++){const j=i*3,x=pos[j],y=pos[j+1],tx=target[j],ty=target[j+1];let d=seed[i]*.18;
-  if(type==='cloud'){ // 树顶→底逐层解体；名字沿笔画由左向右粒子化
-   d+=x<-1?clamp((3.6-y)/7.2,0,1)*1.15:(x>1?clamp((x-1.7)/3.6,0,1)*.75+seed[i]*.3:seed[i]*.5);
-  }else if(type==='tree'){ // 从下至上、从外至内重组
-   const r=Math.hypot(tx+3.45,ty*.4);
-   d+=clamp((ty+3.6)/7.2,0,1)*.95+(1-clamp(r/3.2,0,1))*.4;
-  }else if(type==='wish'){ // 左→右凝聚成字
-   d+=clamp((tx+3.6)/7.2,0,1)*.9;
-  }else if(type==='name'){ // 名字左→右点亮式凝聚，树先就位供能
-   d+=tx>1?clamp((tx-1.7)/3.6,0,1)*.8:seed[i]*.25;
+ for(let i=0;i<N;i++){const j=i*3,x=pos[j],y=pos[j+1],tx=target[j],ty=target[j+1],tz=target[j+2];
+  let d=.45+seed[i]*.16; // 前置蓄能：所有粒子先响应核心脉冲再出发
+  if(sizes[i]>1.32)d+=.55; // 细节补全：大光点/星芒最后生成
+  if(type==='tree'){
+   // 圣诞树生成：星降临触湖后粒子受吸引——核心轮廓/主干先，逐层枝叶错峰，边缘装饰最后
+   const rAxis=Math.hypot(tx+3.45,tz),layer=clamp((ty+3.55)/7.1,0,1);
+   d+=.85+clamp(rAxis/2.6,0,1)*.95+layer*.75+seed[i]*.22;
+   if(from==='wish')d+=.35; // 祝福→树：先松散成旋转能量场再收束
+  }else if(type==='name'){
+   // 树→名字：星脉冲→脉络下行→右侧汇聚点→沿汉字笔画逐字形成（左→右、字内上→下近似笔画序）
+   if(tx>1){const ci=clamp(Math.floor((tx-2.2)/.84),0,2),within=clamp((tx-2.2-ci*.84)/.84,0,1);
+    d+=.75+ci*.5+within*.45+clamp((.75-ty)/1.5,0,1)*.35;}
+   else d+=seed[i]*.3; // 树先就位供能
+  }else if(type==='cloud'){
+   // 三阶段：失稳0.6s(蓄能微抖)→分层解构→旋涡融合
+   d+=.6;
+   if(x<-1)d+=clamp((3.6-y)/7.2,0,1)*1.25; // 树顶→底逐层解构
+   else if(x>1){const ci=clamp(Math.floor((x-2.2)/.84),0,2);d+=ci*.32+clamp((x-2.2-ci*.84)/.84,0,1)*.4+seed[i]*.2;} // 名字逐段解体
+   else d+=seed[i]*.5;
+  }else if(type==='wish'){
+   // 星云→祝福：核心亮起+波纹后外围改向，逐字错峰沿笔画填充
+   const ci=clamp(Math.floor((tx+2.28)/1.14),0,3),within=clamp((tx+2.28-ci*1.14)/1.14,0,1);
+   d+=.4+ci*.28+within*.4+clamp((.85-ty)/1.7,0,1)*.3+seed[i]*.18;
   }
   delayArr[i]=d;
-  startDist[i]=Math.max(.4,Math.hypot(tx-x,ty-y,target[j+2]-pos[j+2]));
+  startDist[i]=Math.max(.4,Math.hypot(tx-x,ty-y,tz-pos[j+2]));
  }
  targetsByScene.current=target.slice();
  cloudTargetAmt=(type==='cloud')?1:0;
  transT0=performance.now();
- // 精致冲击波 + 镜头光晕微闪（克制）
- if(shockMesh){shockMesh.position.set(type==='tree'?-3.45:(type==='name'?3.45:0),type==='cloud'?.2:.05,.6);shockT=0;shockMesh.visible=true;}
+ // 冲击波按转换编排（克制，不闪白遮挡）
+ shockQueue.length=0;
+ if(type==='tree'){ // 星触湖两次冲击：第一次轻、第二次更亮，随后升起成树
+  shockQueue.push({at:1.45,x:-3.45,y:-3.95,s:.55},{at:2.05,x:-3.45,y:-3.95,s:.95},{at:3.85,x:-3.45,y:3.9,s:.7});
+ }else if(type==='name'){shockQueue.push({at:.55,x:-3.45,y:3.9,s:.6},{at:1.15,x:1.7,y:.1,s:.55});}
+ else if(type==='cloud'){shockQueue.push({at:.6,x:-3.45,y:3.9,s:.5});}
+ else if(type==='wish'){shockQueue.push({at:.35,x:0,y:.2,s:.8});}
  const fl=document.querySelector('#flare');if(fl){fl.style.transition='none';fl.style.opacity=LOWQ?.28:.5;requestAnimationFrame(()=>{fl.style.transition='opacity .9s ease-out';fl.style.opacity=0;});}
  document.querySelector('#caption').textContent=({tree:'星光凝聚 · 圣诞树重生',name:'圣诞树正在向李雨锌输送能量',cloud:'万千星尘 · 汇聚成银河星云',wish:'天天开心 · 愿祝福常伴'})[type];
  state=type;transitionStart=performance.now();treeTargetAmt=(type==='tree'||type==='name')?1:0;nameTargetAmt=(type==='name')?1:0;
@@ -494,6 +519,11 @@ const starGlow=new THREE.PointLight(0x9ceaff,2.6,8);starGlow.position.copy(starG
 // 场景切换冲击波环（单道，扩散淡出，不泛白）
 shockMesh=new THREE.Mesh(new THREE.RingGeometry(.965,1,96),new THREE.MeshBasicMaterial({color:0xcdf1ff,transparent:true,opacity:0,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));
 shockMesh.visible=false;scene.add(shockMesh);
+const shockMesh2=shockMesh.clone();shockMesh2.material=shockMesh.material.clone();shockMesh2.visible=false;scene.add(shockMesh2);
+let shock2T=9,shock2S=.6;
+// 名字左侧能量汇聚点：光流抵达前先在此汇聚再沿笔画扩散
+const convergeSprite=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(glowCanvas),transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
+convergeSprite.position.set(1.68,.12,.35);convergeSprite.scale.setScalar(1.5);scene.add(convergeSprite);
 
 // 动画主循环
 const clock=new THREE.Clock();let elapsed=0;
@@ -502,7 +532,16 @@ addEventListener('pointermove',e=>{bgTX=(e.clientX/innerWidth-.5)*2;bgTY=(e.clie
 function animate(){
  requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.033);elapsed+=dt;mat.uniforms.uTime.value=elapsed;mat.uniforms.uTree.value+=(treeTargetAmt-mat.uniforms.uTree.value)*Math.min(1,dt*1.8);
  mat.uniforms.uCloud.value+=(cloudTargetAmt-mat.uniforms.uCloud.value)*Math.min(1,dt*1.6);
- if(shockMesh&&shockT<1.15){shockT+=dt;const p=Math.min(1,shockT/1.15);shockMesh.scale.setScalar(.4+p*5.4);shockMesh.material.opacity=(1-p)*.32;shockMesh.visible=p<1;}
+ const tNow0=(performance.now()-transT0)/1000;
+ for(let qi=shockQueue.length-1;qi>=0;qi--){const q=shockQueue[qi];if(tNow0>=q.at){shockQueue.splice(qi,1);
+  const m=shockT>=1.15?shockMesh:shockMesh2;m.position.set(q.x,q.y,.6);
+  if(m===shockMesh){shockT=0;shockMesh.userData.s=q.s;}else{shock2T=0;shock2S=q.s;}m.visible=true;}}
+ if(shockMesh&&shockT<1.15){shockT+=dt;const p=Math.min(1,shockT/1.15);shockMesh.scale.setScalar(.4+p*5.4);shockMesh.material.opacity=(1-p)*.32*(shockMesh.userData.s||1);shockMesh.visible=p<1;}
+ if(shock2T<1.15){shock2T+=dt;const p=Math.min(1,shock2T/1.15);shockMesh2.scale.setScalar(.4+p*5.4);shockMesh2.material.opacity=(1-p)*.32*shock2S;shockMesh2.visible=p<1;}
+ // 蓄能/失稳强度：转换最初约0.65s脉动，星云解体失稳期更强
+ mat.uniforms.uCharge.value=tNow0<.7?Math.sin(Math.PI*tNow0/.7)*(transType==='cloud'?1:.75):0;
+ // 全树点亮波：星落树顶(t≈3.85s)后亮带上扫
+ mat.uniforms.uIgnite.value=(transType==='tree'&&tNow0>3.85&&tNow0<4.95)?(tNow0-3.85)/1.1:-1;
  const pos=geo.attributes.position.array,target=targetsByScene.current;
  const speed=state==='cloud'?.06:.095,tNow=(performance.now()-transT0)/1000;
  for(let i=0;i<N;i++){const j=i*3;const jitter=state==='cloud'?.025:.008;
@@ -510,6 +549,7 @@ function animate(){
    vel[j]*=.9;vel[j+1]*=.9;vel[j+2]*=.9;
    pos[j]+=vel[j]+Math.sin(elapsed*1.4+phase[i])*.0016;
    pos[j+1]+=vel[j+1]+Math.cos(elapsed*1.1+phase[i])*.0016;
+   if(transFrom==='wish'&&state==='tree'&&tNow>.45){pos[j]+=pos[j]*.0016;pos[j+1]+=(pos[j+1]-.1)*.0016;} // 笔画松散外扩成能量场
    pos[j+2]+=vel[j+2];speeds[i]*=.9;continue;
   }
   let tx=target[j],ty=target[j+1],tz=target[j+2]+Math.sin(elapsed*1.2+phase[i]+2)*jitter;
@@ -524,7 +564,10 @@ function animate(){
   // 弧线轨迹：垂直于直线方向的sin弧偏移，中途最大
   const arcFade=Math.max(0,1-(tNow-delayArr[i])/2.0),arc=Math.sin(prog*Math.PI)*(.35+seed[i]*.75)*arcFade*arcFade,il=1/Math.max(.001,Math.hypot(dx,dy));
   const ax=tx-dy*il*arc,ay=ty+dx*il*arc;
-  vel[j]+=(ax-pos[j])*speed;vel[j+1]+=(ay-pos[j+1])*speed;vel[j+2]+=(tz-pos[j+2])*speed;
+  const easeF=.38+.9*Math.sin(Math.PI*clamp(prog,0,1)); // 缓动：慢启动→加速→慢抵达
+  vel[j]+=(ax-pos[j])*speed*easeF+Math.sin(elapsed*2.1+phase[i]*3.0)*.0011*(1-prog); // 噪声扰动
+  vel[j+1]+=(ay-pos[j+1])*speed*easeF+Math.cos(elapsed*1.7+phase[i]*2.0)*.0011*(1-prog);
+  vel[j+2]+=(tz-pos[j+2])*speed*easeF;
   if(state==='cloud'){ // 向心旋涡切向力，汇聚成旋转星云
    const rx=pos[j],ry=pos[j+1]-.2,rl=Math.max(.4,Math.hypot(rx,ry));
    vel[j]+=(-ry/rl)*.0035*(1-prog);vel[j+1]+=(rx/rl)*.0035*(1-prog);
@@ -549,8 +592,27 @@ function animate(){
   for(const ring of ripples){ring.visible=!LOWQ;if(LOWQ)continue;const p=(elapsed/2.4+ring.userData.phase)%1;
    ring.scale.setScalar(.3+p*1.9);ring.material.opacity=(1-p)*.26*energyAmt;}
  }
- starGroup.visible=(state==='tree'||state==='name');starGlow.visible=starGroup.visible;
- if(starGroup.visible){const pulse=1+Math.sin(elapsed*1.5708)*.05;starGroup.scale.setScalar(pulse);starOuter.rotation.z=elapsed*.07;starRing.rotation.z=-elapsed*.05;starHalo.material.opacity=.54+Math.sin(elapsed*1.5708)*.13;}
+ starGroup.visible=(state==='tree'||state==='name'||(state==='cloud'&&tNow0<.75));starGlow.visible=starGroup.visible; // 星云失稳期星先脉动再消失，最终只剩星云
+ if(starGroup.visible){
+  const tS=tNow0;let starY=3.9,starScale=1+Math.sin(elapsed*1.5708)*.05,ringBoost=1;
+  if(transType==='tree'&&tS<4.0){ // 魔法降临：高处成焦点→下降触湖(两次冲击)→升起→落树顶点亮
+   const ez=t=>t*t*(3-2*t);
+   if(tS<.6){starY=6.3;starScale=1.28;ringBoost=1.5;} // 天空焦点，多层星环
+   else if(tS<1.45){starY=6.3-ez((tS-.6)/.85)*10.1;starScale=1.18;ringBoost=1.25;} // 缓降留星尘轨迹
+   else if(tS<2.05){starY=-3.8+Math.sin((tS-1.45)/.6*Math.PI)*1.1;starScale=1.12;} // 触湖回弹，第二次冲击
+   else if(tS<3.85){starY=-3.8+ez((tS-2.05)/1.8)*7.7;starScale=1.05;} // 升起，粒子成树，精准落顶
+   starDust.material.opacity=.95; // 下降星尘轨迹增强
+  }else if(transType==='name'&&tS<.9){starScale*=1+Math.sin(Math.PI*tS/.9)*.35;}
+  else if(transType==='cloud'&&tS<.75){starScale*=1+Math.sin(tS*22)*.16*(1-tS/.75);} // 输送启动：星先明亮脉冲
+  else starDust.material.opacity=.75;
+  starGroup.position.set(-3.45,starY,.1);starGlow.position.copy(starGroup.position);
+  starGroup.scale.setScalar(starScale);starOuter.rotation.z=elapsed*.07;
+  starRing.rotation.z=-elapsed*.05;starRing.scale.setScalar(ringBoost);
+  starHalo.material.opacity=.54+Math.sin(elapsed*1.5708)*.13+(transType==='tree'&&tS<.6?.2:0);
+ }
+ // 汇聚点：名字场景持续呼吸，能量先汇聚再沿笔画扩散
+ convergeSprite.material.opacity=energyAmt*(.34+.16*Math.sin(elapsed*2.4));
+ convergeSprite.scale.setScalar(1.35+.3*Math.sin(elapsed*2.4));
  for(const r of lakeRings){const p=(elapsed*.22+r.userData.phase/(Math.PI*2))%1;r.scale.setScalar(.3+p*3.8);r.material.opacity=(1-p)*.18;}
  const sp=snowGeo.attributes.position.array;for(let i=0;i<SNOW;i++){const j=i*3;sp[j+1]-=snowVel[i]*dt;sp[j]+=(Math.sin(elapsed+i)*.12)*dt;if(sp[j+1]<-5){sp[j+1]=9;sp[j]=rand(-13,13);}}snowGeo.attributes.position.needsUpdate=true;
  if(!LOWQ){ambDust.m.uniforms.uTime.value=elapsed;nearSnow.m.uniforms.uTime.value=elapsed;
