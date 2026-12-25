@@ -405,9 +405,9 @@ const NAME_PART=ALL.filter(i=>i%3!==0);         // 2/3 粒子去写名字
 function makeSceneTargets(){
  const tree={pos:new Float32Array(N*3),meta:new Float32Array(N*3)};
  assignTree(tree.pos,tree.meta,ALL,1);
- const name={pos:new Float32Array(N*3),meta:new Float32Array(N*3)};
- assignTree(name.pos,name.meta,TREE_THIRD,0.94);
- assignText(name.pos,name.meta,NAME_PART,'李雨锌',NAME_CX,NAME_CY,3.35,1.3,1);
+ const name={pos:new Float32Array(tree.pos),meta:new Float32Array(tree.meta)};
+ // 名字板块：整棵圣诞树逐粒子原样保留（同坐标/同大小/同结构），
+ // 「李雨锌」由独立能量粒子系统生成，绝不抽走或重组树粒子。
  const cloud={pos:new Float32Array(N*3),meta:new Float32Array(N*3)};
  assignCloud(cloud.pos,cloud.meta,ALL);
  const wish={pos:new Float32Array(N*3),meta:new Float32Array(N*3)};
@@ -859,7 +859,11 @@ function setScene(type,opts={}){
   let mx,my,mz,d1,dur1,d2,dur2,a0=1,a1=1,a2=1,dwell=0;
   let arc1Amt=0.24,arc2Amt=0.3;
 
-  if(type==='tree'){
+  if(type==='tree'&&from==='name'&&!transRegrow){
+   // 名字幕回树：树从未离开过，原地延续，禁止重新拼接
+   sx=tx;sy=ty;sz=tz;mx=tx;my=ty;mz=tz;
+   d1=0;dur1=0.01;d2=0.01;dur2=0.01;arc1Amt=0;arc2Amt=0;
+  }else if(type==='tree'){
    /* 幕2 树生长 / 幕7 重组：主干先 → 枝叶逐层舒展（上→下、内→外错峰）→ 细节最后。
       中途点在树轴附近：粒子先汇向轴心，再向外舒展成枝，如新枝抽芽。 */
    const isTrunk=radial===0&&order<0.3;
@@ -896,9 +900,11 @@ function setScene(type,opts={}){
    }
   }else if(type==='name'){
    if(group===0){
-    /* 留守的 1/3：轻轻收拢成略小的树，持续供能 */
+    /* 整棵树原样留守：同坐标/同大小/同结构，不收拢、不缩小、不抽粒子；
+       只保留呼吸、极微摆转与能量发光，名字由独立能量粒子生成。 */
+    if(from==='tree'){sx=tx;sy=ty;sz=tz;}
     mx=tx;my=ty;mz=tz;
-    d1=0.25+seed*0.5;dur1=2.4;d2=d1+dur1;dur2=1.2;
+    d1=0;dur1=0.01;d2=0.01;dur2=0.01;arc1Amt=0;arc2Amt=0;
    }else{
     /* 幕3 严格顺序：
        0–1.5s 蓄能：名字粒子被吸回树身藏匿（文字区保持空白）；
@@ -1395,6 +1401,66 @@ if(!LOWQ&&!REDUCED)for(let i=0;i<3;i++){
  scene.add(line);meteors.push(line);
 }
 
+
+/* ================================================================
+   名字能量粒子（独立系统）：整棵圣诞树不抽粒子、不重组；
+   能量光丝汇聚成核心后，这批新粒子逐字沿笔画形成「李雨锌」。
+   ================================================================ */
+const nameUniforms={uTime:{value:0},uNameT:{value:0},uNameFade:{value:0},
+ uPixelRatio:{value:Math.min(devicePixelRatio,PIXEL_CAP)}};
+let nameFade=0;
+{
+ const COUNT=LOWQ?3200:5600;
+ const pos=new Float32Array(COUNT*3),tgt=new Float32Array(COUNT*3);
+ const meta=new Float32Array(COUNT*3),seed=new Float32Array(COUNT),size=new Float32Array(COUNT);
+ const tmpPos=new Float32Array(COUNT*3),tmpMeta=new Float32Array(COUNT*3);
+ assignText(tmpPos,tmpMeta,[...Array(COUNT).keys()],'李雨锌',NAME_CX,NAME_CY,3.35,1.3,1);
+ for(let i=0;i<COUNT;i++){
+  tgt.set([tmpPos[i*3],tmpPos[i*3+1],tmpPos[i*3+2]],i*3);
+  meta.set([tmpMeta[i*3+1],tmpMeta[i*3+2],Math.random()],i*3);
+  seed[i]=Math.random();size[i]=rand(0.55,1.08);
+ }
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+ g.setAttribute('aTarget',new THREE.BufferAttribute(tgt,3));
+ g.setAttribute('aMeta',new THREE.BufferAttribute(meta,3));
+ g.setAttribute('aSeed',new THREE.BufferAttribute(seed,1));
+ g.setAttribute('aSize',new THREE.BufferAttribute(size,1));
+ const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  uniforms:nameUniforms,
+  vertexShader:`
+   attribute vec3 aTarget;attribute vec3 aMeta;attribute float aSeed;attribute float aSize;
+   uniform float uTime;uniform float uNameT;uniform float uNameFade;uniform float uPixelRatio;
+   varying vec3 vColor;varying float vAlpha;
+   float hash(float n){return fract(sin(n*127.1)*43758.5453);}
+   void main(){
+    float charIdx=floor(aMeta.x),within=fract(aMeta.x);
+    float delay=3.45+charIdx*0.55+within*0.35+aMeta.y*0.3+aSeed*0.15;
+    float k=clamp((uNameT-delay)/2.2,0.0,1.0);
+    float e=k*k*(3.0-2.0*k);
+    vec3 orb=vec3(1.5,0.18,0.3)+vec3(hash(aSeed*3.1)-0.5,hash(aSeed*5.7)-0.5,hash(aSeed*9.3)-0.5)*vec3(1.15,1.0,0.9);
+    vec3 p=mix(orb,aTarget,e);
+    p.y+=sin(3.14159*e)*(0.22+0.3*hash(aSeed*7.9));
+    p.x+=sin(uTime*0.55+aSeed*43.0)*0.008*step(0.999,k);
+    p.y+=cos(uTime*0.46+aSeed*61.0)*0.007*step(0.999,k);
+    float gather=smoothstep(3.1,4.5,uNameT);
+    float alpha=mix(gather*0.32,1.0,e);
+    float wave=exp(-pow((p.x-(1.7+fract(uTime/5.5)*3.4))/0.42,2.0));
+    vColor=mix(vec3(0.82,0.93,1.0),vec3(1.0,0.82,0.48),step(0.92,hash(aSeed*11.7)));
+    vColor=mix(vColor,vec3(1.0,0.87,0.6),wave*0.35*step(0.999,k));
+    vAlpha=alpha*uNameFade*(0.88+0.12*sin(uTime*(0.6+aSeed*0.7)+aSeed*43.0));
+    vec4 mv=modelViewMatrix*vec4(p,1.0);
+    gl_Position=projectionMatrix*mv;
+    gl_PointSize=aSize*uPixelRatio*(58.0/max(1.0,-mv.z));
+   }`,
+  fragmentShader:`
+   varying vec3 vColor;varying float vAlpha;
+   void main(){vec2 q=gl_PointCoord-0.5;float d=length(q);if(d>0.5)discard;
+    float core=smoothstep(0.5,0.05,d);float halo=exp(-d*15.0)*0.2;
+    gl_FragColor=vec4(vColor,(core*0.37+halo*0.8)*vAlpha*0.78);}`});
+ const pts=new THREE.Points(g,m);pts.frustumCulled=false;scene.add(pts);
+}
+
 /* ================================================================
    导演层：星的走位 / 镜头 / 蓄能与点亮波 / 文案阶段
    全部由「当前场景 + 幕内时间」驱动，连续插值，不跳切。
@@ -1532,7 +1598,7 @@ addEventListener('resize',()=>{
  renderer.setSize(innerWidth,innerHeight);
  const pr=Math.min(devicePixelRatio,PIXEL_CAP);
  renderer.setPixelRatio(pr);
- pUniforms.uPixelRatio.value=pr;eUniforms.uPixelRatio.value=pr;awakenUniforms.uPixelRatio.value=pr;
+ pUniforms.uPixelRatio.value=pr;eUniforms.uPixelRatio.value=pr;awakenUniforms.uPixelRatio.value=pr;nameUniforms.uPixelRatio.value=pr;
  snowFar.uniforms.uPixelRatio.value=pr;
  if(snowNear)snowNear.uniforms.uPixelRatio.value=pr;
 });
@@ -1561,7 +1627,7 @@ function tick(){
  /* 第一→第二板块无缝交接：不调用 setScene、不重新捕获/分配树粒子；
     星落顶连接的最后约1.5秒特效层已重叠渐入，同一棵树原地锁定进入觉醒。 */
  const openingHandoff=state==='tree'&&transFrom==='idle'&&elapsed>=13.1;
- const awakenTarget=(state==='tree'&&(stable||openingHandoff))?1:0;
+ const awakenTarget=((state==='tree'&&(stable||openingHandoff))||state==='name')?1:0; // 名字幕整树继续觉醒供能，不重组
  awakenAmt+=(awakenTarget-awakenAmt)*Math.min(1,dt*(awakenTarget?0.3:1.0)); // 约5秒分阶段觉醒后进入稳定循环
  if(awakenAmt<0.001)awakenAmt=awakenTarget?awakenAmt:0;
  pUniforms.uAwaken.value=awakenAmt;
@@ -1574,9 +1640,8 @@ function tick(){
  }
 
  /* 稳定期自主运动：树摆转 / 星云差速旋转与呼吸（转换时已在 setScene 归零） */
- if(stable&&state==='tree'&&!REDUCED)swayAmt=Math.min(1,swayAmt+dt/3); // 第二板块保留极微摆转动态，整树一体运动、不重组
- else if(state==='name')swayAmt=Math.max(0,swayAmt-dt/2.2);
- else if(state!=='tree')swayAmt=0;
+ if(((stable&&state==='tree')||state==='name')&&!REDUCED)swayAmt=Math.min(1,swayAmt+dt/3); // 整树一体极微摆转，名字幕不重组
+ else if(state!=='tree'&&state!=='name')swayAmt=0;
  pUniforms.uSway.value=swayAmt;
  if(stable&&state==='cloud'){
   nebAmt=Math.min(1,nebAmt+dt/2.5);
@@ -1718,6 +1783,10 @@ function tick(){
   m.uniforms.uGrow.value=clamp((energyGrow-lag)/(1-lag),0,1); // 主光丝领先，辅助随后
  }
  eUniforms.uTime.value=t;eUniforms.uFade.value=energyFade;eUniforms.uGrow.value=energyGrow;
+ nameFade+=(((state==='name')?1:0)-nameFade)*Math.min(1,dt*1.6);
+ nameUniforms.uTime.value=t;
+ nameUniforms.uNameT.value=state==='name'?elapsed:99;
+ nameUniforms.uNameFade.value=nameFade;
  for(const arc of arcs){ // 电弧：沿路径小幅随机抖动，低透明
   const pos=arc.geometry.attributes.position;
   for(let i=0;i<arc.userData.points;i++){
