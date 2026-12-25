@@ -558,18 +558,18 @@ const pMat=new THREE.ShaderMaterial({
   float bright=1.0+chargePulse*0.35;
   if(aGroup<0.5){
    float pulseY=3.7-fract(uTime/7.0)*7.8;
-   float downWave=exp(-pow((p.y-pulseY)/0.55,2.0));
+   float downWave=exp(-pow((p.y-pulseY)/0.78,2.0));
    float awDown=smoothstep(0.12,0.42,uAwaken);
-   bright+=downWave*(0.3*uTreeAmt+0.7*awDown); // 能量觉醒：光沿轮廓自上而下传递
-   vColor=mix(vColor,vec3(1.0,0.83,0.48),downWave*0.52*awDown);
+   bright+=downWave*(0.3*uTreeAmt+1.0*awDown); // 能量觉醒：光沿轮廓自上而下传递
+   vColor=mix(vColor,vec3(1.0,0.78,0.36),downWave*0.72*awDown);
    float vein=pow(0.5+0.5*sin(atan(p.z,p.x-(${TREE_X.toFixed(2)}))*5.0-p.y*3.4+uTime*0.8),6.0);
    bright+=vein*(0.2*uTreeAmt+0.3*uAwaken);
    // 装饰灯（香槟金粒子）按高度相位自上而下依次点亮
-   float goldM=smoothstep(0.22,0.5,aColor.r-aColor.b);
+   float goldM=smoothstep(0.1,0.36,aColor.r-aColor.b);
    float decor=goldM*pow(0.5+0.5*sin(uTime*1.15+p.y*1.2+aSeed*6.283),3.0);
    float awDecor=smoothstep(0.32,0.62,uAwaken);
-   bright+=decor*1.55*awDecor;
-   vColor=mix(vColor,vec3(1.0,0.8,0.42),decor*0.65*awDecor);
+   bright+=decor*2.3*awDecor;
+   vColor=mix(vColor,vec3(1.0,0.76,0.32),decor*0.85*awDecor);
   }
   if(aGroup>0.5&&aGroup<1.5){
    float waveX=1.7+fract(uTime/5.5)*3.4;
@@ -1137,28 +1137,28 @@ function awakenPoints(count,vertexBody,phaseStart=0){
   fragmentShader:`varying float vA;varying float vSeed;
    void main(){vec2 q=gl_PointCoord-0.5;float d=length(q);if(d>0.5)discard;
     float core=smoothstep(0.5,0.05,d);
-    vec3 col=mix(vec3(1.0,0.83,0.52),vec3(0.85,0.93,1.0),step(0.82,fract(vSeed*7.7)));
-    gl_FragColor=vec4(col,core*0.72*vA);}`});
+    vec3 col=mix(vec3(1.0,0.76,0.34),vec3(0.9,0.95,1.0),step(0.9,fract(vSeed*7.7)));
+    gl_FragColor=vec4(col,core*0.92*vA);}`});
  const pts=new THREE.Points(g,m);pts.frustumCulled=false;awakenGroup.add(pts);return pts;
 }
 // 根部能量沿树干上升、到枝层自然外散（金色细点，速度/大小各异）
-awakenPoints(LOWQ?90:190,`
+awakenPoints(LOWQ?140:330,`
  float k=fract(uTime/(6.5+aSeed*4.5)+aSeed*7.31);
  float y=mix(${(-3.95).toFixed(2)},3.35,pow(k,0.92));
  float prof=clamp((3.55-y)/7.5,0.0,1.0);
- float rr=(0.1+prof*2.8)*(0.2+0.8*fract(aSeed*13.7));
+ float rr=(0.08+prof*2.65)*pow(fract(aSeed*13.7),1.35); // 先沿树干集中上行，再向枝层外散
  float ang=aSeed*39.7+k*1.25;
  p=vec3(${TREE_X.toFixed(2)}+cos(ang)*rr,y,sin(ang)*rr*0.78);
- a=sin(3.14159*k)*(0.3+0.7*fract(aSeed*3.1));
- sz=0.8+fract(aSeed*5.9)*1.25;`,0.45);
+ a=sin(3.14159*k)*(0.55+0.45*fract(aSeed*3.1));
+ sz=1.0+fract(aSeed*5.9)*1.45;`,0.45);
 // 树冠金色星尘飘散（大小/景深/透明/速度差异，不遮主体）
-awakenPoints(LOWQ?70:150,`
+awakenPoints(LOWQ?110:250,`
  float ang=aSeed*43.7+uTime*(0.03+fract(aSeed*3.3)*0.05);
- float rr=0.7+fract(aSeed*9.1)*3.1;
+ float rr=0.45+fract(aSeed*9.1)*2.75;
  float y=1.1+fract(aSeed*6.7)*3.1+sin(uTime*(0.35+fract(aSeed*4.1)*0.4)+aSeed*31.0)*0.16;
  p=vec3(${TREE_X.toFixed(2)}+cos(ang)*rr,y,sin(ang)*rr*0.72+(fract(aSeed*11.3)-0.5)*1.6);
- a=pow(0.5+0.5*sin(uTime*(0.7+fract(aSeed*8.9)*0.9)+aSeed*53.0),2.0)*(0.25+0.75*fract(aSeed*2.7));
- sz=0.65+fract(aSeed*12.3)*1.7;`,0.68);
+ a=pow(0.5+0.5*sin(uTime*(0.7+fract(aSeed*8.9)*0.9)+aSeed*53.0),1.5)*(0.45+0.55*fract(aSeed*2.7));
+ sz=0.85+fract(aSeed*12.3)*1.9;`,0.68);
 // 外围多层环绕光带：倾斜光环 + 角向流动虚光，方向明确
 const awakenRings=[];
 function makeAwakenRing(radius,width,y,tilt,speed,base){
@@ -1173,14 +1173,14 @@ function makeAwakenRing(radius,width,y,tilt,speed,base){
     void main(){float r=length(vP);float ang=atan(vP.y,vP.x);
      float edge=smoothstep(uR0,uR0+(uR1-uR0)*0.45,r)*smoothstep(uR1,uR1-(uR1-uR0)*0.45,r);
      float flow=pow(0.5+0.5*sin(ang*3.0-uTime*uSpeed),2.2);
-     vec3 col=mix(vec3(0.72,0.88,1.0),vec3(1.0,0.85,0.55),flow*0.65);
+     vec3 col=mix(vec3(0.72,0.88,1.0),vec3(1.0,0.78,0.38),flow*0.85);
      gl_FragColor=vec4(col,edge*(0.2+0.62*flow)*uBase*smoothstep(uPhase,uPhase+0.3,uAwaken));}`}));
  m.rotation.x=-Math.PI/2+tilt;m.position.set(TREE_X,y,0);
  awakenGroup.add(m);awakenRings.push(m);return m;
 }
-makeAwakenRing(3.55,0.16,-1.9,0.16,0.55,0.85);
-makeAwakenRing(3.0,0.12,-0.15,-0.12,0.42,0.7);
-makeAwakenRing(2.35,0.1,1.55,0.2,0.66,0.6);
+makeAwakenRing(3.55,0.18,-1.9,0.16,0.55,1.15);
+makeAwakenRing(3.0,0.14,-0.15,-0.12,0.42,0.98);
+makeAwakenRing(2.35,0.12,1.55,0.2,0.66,0.85);
 const HALO_BLUE=new THREE.Color(0xffffff),HALO_GOLD=new THREE.Color(0xffd98f),LAKE_BLUE=new THREE.Color(0xbfe6ff),LAKE_GOLD=new THREE.Color(0xffe2ae);
 
 /* ================================================================
@@ -1560,7 +1560,7 @@ function tick(){
  pUniforms.uElapsed.value=started?elapsed:99;
  /* 第二板块能量觉醒：树稳定后特效层渐入，衔接名字幕柔和衰减，不跳变 */
  const awakenTarget=(stable&&state==='tree')?1:0;
- awakenAmt+=(awakenTarget-awakenAmt)*Math.min(1,dt*(awakenTarget?0.42:1.0)); // 约5秒分阶段觉醒后进入稳定循环
+ awakenAmt+=(awakenTarget-awakenAmt)*Math.min(1,dt*(awakenTarget?0.3:1.0)); // 约5秒分阶段觉醒后进入稳定循环
  if(awakenAmt<0.001)awakenAmt=awakenTarget?awakenAmt:0;
  pUniforms.uAwaken.value=awakenAmt;
  awakenUniforms.uTime.value=t;awakenUniforms.uAwaken.value=awakenAmt;
@@ -1624,9 +1624,9 @@ function tick(){
  starGroup.rotation.z=Math.sin(t*0.23)*0.06+descentK*0.12*Math.sin(elapsed*1.1);
  const su=starGroup.userData;
  const starPulse=0.5+0.5*Math.sin(t*0.9); // 与湖面反射同步的柔和脉冲
- su.halo.material.opacity=starAmt*(0.42*(0.85+0.15*Math.sin(t*1.6))+awakenAmt*0.22*starPulse);
- su.halo.material.color.copy(HALO_BLUE).lerp(HALO_GOLD,awakenAmt*0.75);
- su.halo.scale.setScalar(1.7*(1+awakenAmt*0.2*starPulse));
+ su.halo.material.opacity=starAmt*(0.42*(0.85+0.15*Math.sin(t*1.6))+awakenAmt*0.4*(0.55+0.45*starPulse));
+ su.halo.material.color.copy(HALO_BLUE).lerp(HALO_GOLD,awakenAmt*0.96);
+ su.halo.scale.setScalar(1.7*(1+awakenAmt*(0.18+0.22*starPulse)));
  su.ring.rotation.z=t*0.12;
  su.ring.material.opacity=0.26*starAmt;
  su.dust.rotation.z=t*0.05;
@@ -1659,7 +1659,7 @@ function tick(){
    lakeGlowK=(refl+pulse1+pulse2)*(1-smooth(9.5,12.5,elapsed));
   }
   lakeGlowK+=awakenAmt*(0.3+0.14*Math.sin(t*0.9)); // 反射与星脉冲同步呼吸
-  lakeGlow.material.color.copy(LAKE_BLUE).lerp(LAKE_GOLD,awakenAmt*0.55);
+  lakeGlow.material.color.copy(LAKE_BLUE).lerp(LAKE_GOLD,awakenAmt*0.8);
   lakeGlow.position.x=TREE_X;
   lakeGlow.position.y=LAKE_Y+0.25;
   lakeGlow.scale.setScalar(2.0+lakeGlowK*3.2);
