@@ -64,10 +64,10 @@ footer{position:fixed;left:22px;bottom:20px;z-index:2;font-size:8px;letter-spaci
  mask-image:radial-gradient(ellipse 90% 80% at 18% 55%,#000 30%,transparent 72%)}
 #bg-moon{background:radial-gradient(circle at 82% 12%,rgba(220,242,255,.5),rgba(150,205,255,.16) 18%,transparent 42%),
  radial-gradient(ellipse at 50% 108%,rgba(140,210,255,.28),transparent 55%);mix-blend-mode:screen}
-#bg-mist{background:linear-gradient(180deg,transparent 46%,rgba(170,215,245,.13) 60%,rgba(140,195,235,.2) 72%,transparent 88%);
+#bg-mist{background:linear-gradient(180deg,transparent 46%,rgba(170,215,245,.16) 60%,rgba(140,195,235,.24) 72%,transparent 88%);
  filter:blur(6px);animation:mistDrift 26s ease-in-out infinite alternate}
 @keyframes mistDrift{from{transform:translateX(-1.6%)}to{transform:translateX(1.6%)}}
-#bg-lakeglow{top:auto;height:34%;background:radial-gradient(ellipse 42% 90% at 38% 0%,rgba(170,225,255,.34),rgba(110,190,240,.12) 45%,transparent 72%);
+#bg-lakeglow{top:auto;height:34%;background:radial-gradient(ellipse 42% 90% at 38% 0%,rgba(170,225,255,.4),rgba(110,190,240,.15) 45%,transparent 72%);
  mix-blend-mode:screen;animation:iceShimmer 7s ease-in-out infinite alternate}
 #app{z-index:1}
 .vignette{z-index:2}
@@ -141,7 +141,7 @@ geo.setAttribute('aSeed',new THREE.BufferAttribute(seed,1));
 geo.setAttribute('aSpeed',new THREE.BufferAttribute(speeds,1));
 const mat=new THREE.ShaderMaterial({
  transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
- uniforms:{uTime:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,PIXEL_CAP)},uGlow:{value:.72},uTree:{value:1},uName:{value:0},uCloud:{value:0}},
+ uniforms:{uTime:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,PIXEL_CAP)},uGlow:{value:.75},uTree:{value:1},uName:{value:0},uCloud:{value:0}},
  vertexShader:`attribute float aSize; attribute vec3 aColor; attribute float aSeed; varying vec3 vColor; varying float vAlpha; uniform float uTime; uniform float uPixelRatio; uniform float uTree; uniform float uName; uniform float uCloud; attribute float aSpeed; varying float vSpark;
  void main(){vColor=aColor; vec3 p=position;
   float treeMask=(1.0-smoothstep(-1.7,-1.0,p.x))*uTree;
@@ -156,24 +156,27 @@ const mat=new THREE.ShaderMaterial({
   float band=exp(-pow((p.y-pulseY)/.55,2.0));
   // 枝叶光流：沿角度与高度缓慢流动
   float flow=.5+.5*sin(atan(p.z,p.x+3.45)*3.0+p.y*2.2-uTime*.9);
-  float bright=1.0+band*.3*treeMask+(flow-.5)*.15*treeMask;
+  float bright=1.0+band*.34*treeMask+(flow-.5)*.17*treeMask;
+  // 树内能量脉络：沿枝角与高度流动的细亮纹，内部循环感
+  float vein=pow(.5+.5*sin(atan(p.z,p.x+3.45)*5.0-p.y*3.4+uTime*1.7),6.0);
+  bright+=vein*.24*treeMask;
   // 文字反馈：能量抵达后沿笔画左→右点亮波（约3.2s循环）+内部流动+金色微闪
   float nameMask=smoothstep(1.2,1.9,p.x)*uName;
   float waveX=1.85+fract(uTime/3.2)*3.35;
   float wave=exp(-pow((p.x-waveX)/.4,2.0));
   float innerFlow=.5+.5*sin(p.x*4.2-uTime*3.1+p.y*3.0+aSeed*9.0);
-  bright+=nameMask*(wave*.6+(innerFlow-.5)*.16);
-  vColor=mix(vColor,vec3(1.0,.87,.6),wave*.32*nameMask);
+  bright+=nameMask*(wave*.72+(innerFlow-.5)*.19);
+  vColor=mix(vColor,vec3(1.0,.87,.6),wave*.38*nameMask);
   tw+=nameMask*.12*sin(uTime*2.6+aSeed*61.0); // 外缘星尘闪烁增强
   // 星云核心辉光 + 呼吸（克制，不泛白）
   float cloudR2=pow(p.x/1.25,2.0)+pow((p.y-.2)/.75,2.0);
-  bright+=uCloud*(exp(-cloudR2*.55)*.38+.05*sin(uTime*.6+aSeed*20.0));
-  bright+=aSpeed*.4; // 拖尾近似：运动越快越亮
-  vSpark=step(1.42,aSize)*pow(max(0.0,sin(uTime*1.6+aSeed*83.0)),6.0); // 少量星芒闪点
+  bright+=uCloud*(exp(-cloudR2*.55)*.46+.05*sin(uTime*.6+aSeed*20.0));
+  bright+=aSpeed*.52; // 拖尾近似：运动越快越亮
+  vSpark=step(1.32,aSize)*pow(max(0.0,sin(uTime*1.6+aSeed*83.0)),6.0); // 少量星芒闪点
   vec4 mv=modelViewMatrix*vec4(p,1.0); gl_Position=projectionMatrix*mv;
-  gl_PointSize=aSize*uPixelRatio*tw*(58.0/-mv.z)*(1.0+wave*.25*nameMask)*(1.0+aSpeed*.35+vSpark*.8); vAlpha=clamp(tw*bright,0.0,1.35);}`,
+  gl_PointSize=aSize*uPixelRatio*tw*(58.0/-mv.z)*(1.0+wave*.25*nameMask)*(1.0+aSpeed*.42+vSpark*.9); vAlpha=clamp(tw*bright,0.0,1.35);}`,
  fragmentShader:`varying vec3 vColor; varying float vAlpha; varying float vSpark; uniform float uGlow;
- void main(){vec2 q=gl_PointCoord-.5; float d=length(q); if(d>.5)discard; float core=smoothstep(.5,.05,d); float halo=exp(-d*16.0)*.18; float cross=(exp(-abs(q.x)*34.0)+exp(-abs(q.y)*34.0))*.16*vSpark; gl_FragColor=vec4(vColor,(core*.5+halo+cross)*vAlpha*uGlow);}`
+ void main(){vec2 q=gl_PointCoord-.5; float d=length(q); if(d>.5)discard; float core=smoothstep(.5,.05,d); float halo=exp(-d*15.0)*.21; float cross=(exp(-abs(q.x)*32.0)+exp(-abs(q.y)*32.0))*.2*vSpark; gl_FragColor=vec4(vColor,(core*.5+halo+cross)*vAlpha*uGlow);}`
 });
 const particles=new THREE.Points(geo,mat);scene.add(particles);
 
@@ -332,18 +335,20 @@ function makeRibbon(phase,width,opacity,speed,amp,yOff){
  ribbonMats.push(m);
  const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;energyGroup.add(mesh);
 }
-makeRibbon(0,.34,.85,.55,1,0);       // 核心光流
+makeRibbon(0,.38,.95,.55,1,0);       // 核心光流
 makeRibbon(1.9,.55,.4,.42,1.25,.1);  // 辅助光带
 makeRibbon(3.8,.48,.34,.66,.8,-.12);
 makeRibbon(5.4,.8,.2,.34,1.5,.05);   // 外层薄纱
-makeRibbon(2.7,.22,.5,.8,.6,.16);    // 细亮丝
+makeRibbon(2.7,.22,.55,.8,.6,.16);   // 细亮丝
+makeRibbon(4.4,.11,.5,.98,.45,-.2);  // 辅助光丝
+makeRibbon(.9,.09,.42,1.08,.5,.24);  // 辅助光丝
 // GPU流动粒子：沿同一路径循环，约8%香槟金，星尘散布
-const ED=650,ep=new Float32Array(ED*3),eCol=new Float32Array(ED*3),eSeed=new Float32Array(ED),eSize=new Float32Array(ED),eT=new Float32Array(ED);
+const ED=800,ep=new Float32Array(ED*3),eCol=new Float32Array(ED*3),eSeed=new Float32Array(ED),eSize=new Float32Array(ED),eT=new Float32Array(ED);
 for(let i=0;i<ED;i++){eT[i]=Math.random();eSeed[i]=Math.random();
- const gold=Math.random()<.08;
+ const gold=Math.random()<.1;
  const c=gold?new THREE.Color().setHSL(rand(.1,.125),.55,.72)
    :(Math.random()<.5?new THREE.Color().setHSL(.55,.15,rand(.72,.88)):new THREE.Color().setHSL(rand(.52,.57),.5,rand(.58,.78)));
- eCol.set([c.r,c.g,c.b],i*3);eSize[i]=rand(.28,.85)*(gold?1.25:1);}
+ eCol.set([c.r,c.g,c.b],i*3);eSize[i]=rand(.28,.88)*(gold?1.35:1);}
 const energyDots=new THREE.BufferGeometry();
 energyDots.setAttribute('position',new THREE.BufferAttribute(ep,3));
 energyDots.setAttribute('aColor',new THREE.BufferAttribute(eCol,3));
@@ -391,10 +396,10 @@ for(let k=0;k<4;k++){
 }
 
 // 背景星空
-const starsGeo=new THREE.BufferGeometry(),SN=LOWQ?900:1800,sp=new Float32Array(SN*3);
+const starsGeo=new THREE.BufferGeometry(),SN=LOWQ?900:2200,sp=new Float32Array(SN*3);
 for(let i=0;i<SN;i++)sp.set([rand(-35,35),rand(-18,22),rand(-25,-8)],i*3);
 starsGeo.setAttribute('position',new THREE.BufferAttribute(sp,3));
-scene.add(new THREE.Points(starsGeo,new THREE.PointsMaterial({color:0xb4dff4,size:.035,transparent:true,opacity:.65})));
+scene.add(new THREE.Points(starsGeo,new THREE.PointsMaterial({color:0xb4dff4,size:.038,transparent:true,opacity:.7})));
 const snowGeo=new THREE.BufferGeometry(),SNOW=LOWQ?450:900,snow=new Float32Array(SNOW*3),snowVel=new Float32Array(SNOW);
 for(let i=0;i<SNOW;i++){snow.set([rand(-13,13),rand(-8,9),rand(-5,8)],i*3);snowVel[i]=rand(.25,1.15);}
 snowGeo.setAttribute('position',new THREE.BufferAttribute(snow,3));
@@ -406,6 +411,61 @@ function makeLake(){
  for(let i=0;i<22;i++){const ring=new THREE.Mesh(new THREE.RingGeometry(.04,.055,64),new THREE.MeshBasicMaterial({color:0x83dfff,transparent:true,opacity:.14,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.set(-3.45,-4.19,.15);scene.add(ring);ring.userData.phase=i/22*Math.PI*2;lakeRings.push(ring);}
 }
 const lakeRings=[];makeLake();
+
+
+// ===== 特效增强层（克制）：环境星尘/近景雪/流星/树上升光点/星云外围光丝，LOWQ关闭 =====
+function dustPoints(count,gen,vert,frag){
+ const g=new THREE.BufferGeometry(),pos=new Float32Array(count*3),sd=new Float32Array(count),sz=new Float32Array(count);
+ for(let i=0;i<count;i++){pos.set(gen(i),i*3);sd[i]=Math.random();sz[i]=rand(.3,1);}
+ g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+ g.setAttribute('aSeed',new THREE.BufferAttribute(sd,1));
+ g.setAttribute('aSize',new THREE.BufferAttribute(sz,1));
+ const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  uniforms:{uTime:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,PIXEL_CAP)},uFade:{value:1}},
+  vertexShader:vert,fragmentShader:frag});
+ const pts=new THREE.Points(g,m);pts.frustumCulled=false;pts.visible=!LOWQ;scene.add(pts);
+ return {pts,m};
+}
+const dustFrag=`varying float vA;varying vec3 vC;void main(){vec2 q=gl_PointCoord-.5;float d=length(q);if(d>.5)discard;float core=smoothstep(.5,.06,d);float halo=exp(-d*15.0)*.2;gl_FragColor=vec4(vC,(core*.5+halo)*vA);}`;
+// 环境星尘：远近大小不一，缓慢漂移闪烁，充实空间纵深
+const ambDust=dustPoints(900,()=>[rand(-14,14),rand(-6,9),rand(-9,6)],
+`attribute float aSeed;attribute float aSize;varying float vA;varying vec3 vC;uniform float uTime;uniform float uPixelRatio;uniform float uFade;
+ void main(){vec3 p=position;p.x+=sin(uTime*.07+aSeed*40.0)*.6;p.y+=cos(uTime*.05+aSeed*31.0)*.45;
+ vC=mix(vec3(.62,.82,1.0),vec3(1.0,.9,.7),step(.93,aSeed));
+ vA=(.1+.22*pow(.5+.5*sin(uTime*(.5+aSeed)+aSeed*60.0),2.0))*uFade;
+ vec4 mv=modelViewMatrix*vec4(p,1.0);gl_Position=projectionMatrix*mv;
+ gl_PointSize=(.25+aSize*.85)*uPixelRatio*(58.0/-mv.z);}`,dustFrag);
+// 近景大雪花层：大而低透明、下落慢，与远雪分层
+const nearSnow=dustPoints(150,()=>[rand(-12,12),rand(-6,10),rand(2,7)],
+`attribute float aSeed;attribute float aSize;varying float vA;varying vec3 vC;uniform float uTime;uniform float uPixelRatio;uniform float uFade;
+ void main(){vec3 p=position;p.y=mod(p.y-uTime*(.22+aSeed*.3)+6.0,16.0)-6.0;p.x+=sin(uTime*.4+aSeed*30.0+p.y*.5)*.5;
+ vC=vec3(.9,.97,1.0);vA=.16*uFade;
+ vec4 mv=modelViewMatrix*vec4(p,1.0);gl_Position=projectionMatrix*mv;
+ gl_PointSize=(1.1+aSize*1.6)*uPixelRatio*(58.0/-mv.z);}`,dustFrag);
+// 树底→树顶螺旋上升光点（蓄能），tree/name显示
+const riseDust=dustPoints(150,()=>[0,0,0],
+`attribute float aSeed;attribute float aSize;varying float vA;varying vec3 vC;uniform float uTime;uniform float uPixelRatio;uniform float uFade;
+ void main(){float t=fract(aSeed+uTime*.055*(.7+aSeed*.6));
+ float y=-3.55+t*7.3;float rad=(1.0-t)*2.3+.25;float ang=aSeed*40.0+t*9.0+uTime*.25;
+ vec3 p=vec3(-3.45+cos(ang)*rad*.82,y,sin(ang)*rad*.5);
+ vC=mix(vec3(.7,.9,1.0),vec3(1.0,.89,.66),step(.88,aSeed));
+ vA=sin(3.14159*t)*(.35+.3*sin(uTime*2.0+aSeed*50.0))*uFade;
+ vec4 mv=modelViewMatrix*vec4(p,1.0);gl_Position=projectionMatrix*mv;
+ gl_PointSize=(.3+aSize*.55)*uPixelRatio*(58.0/-mv.z);}`,dustFrag);
+// 流星：2颗周期划过远景，克制淡出
+const meteors=[];
+{const mc=document.createElement('canvas');mc.width=256;mc.height=16;const mx=mc.getContext('2d');
+ const mg=mx.createLinearGradient(0,0,256,0);mg.addColorStop(0,'rgba(200,235,255,0)');mg.addColorStop(.75,'rgba(200,235,255,.55)');mg.addColorStop(1,'rgba(255,255,255,.95)');
+ mx.fillStyle=mg;mx.fillRect(0,6,256,4);
+ const mtex=new THREE.CanvasTexture(mc);
+ for(let k=0;k<2;k++){const sp2=new THREE.Sprite(new THREE.SpriteMaterial({map:mtex,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,rotation:-.42}));
+  sp2.scale.set(5.5,.34,1);sp2.visible=!LOWQ;sp2.userData={off:k*7.3+2,per:13+k*5,x0:rand(-4,9),y0:rand(5.5,8.5)};scene.add(sp2);meteors.push(sp2);}}
+// 星云外围细长光丝弧（低透明慢转）
+const cloudGroup=new THREE.Group();cloudGroup.position.set(0,.2,-.6);scene.add(cloudGroup);
+for(let k=0;k<3;k++){const arc2=new THREE.Mesh(new THREE.TorusGeometry(3.4+k*.75,.011,6,90,2.1),
+ new THREE.MeshBasicMaterial({color:k===1?0xf2ddae:0x9fd8ff,transparent:true,opacity:.15,blending:THREE.AdditiveBlending,depthWrite:false}));
+ arc2.rotation.set(.5+k*.35,k*.8,k*2.1);arc2.userData.sp=.03+k*.014;cloudGroup.add(arc2);}
+cloudGroup.visible=false;
 
 // 装饰性圣诞星（星云阶段隐藏）
 const starShape=new THREE.Shape();for(let i=0;i<10;i++){const a=Math.PI/2+i*Math.PI/5,r=i%2===0?.58:.25;const x=Math.cos(a)*r,y=Math.sin(a)*r;if(i===0)starShape.moveTo(x,y);else starShape.lineTo(x,y);}starShape.closePath();
@@ -422,9 +482,14 @@ const gctx=glowCanvas.getContext('2d');const grad=gctx.createRadialGradient(64,6
 grad.addColorStop(0,'rgba(235,250,255,.85)');grad.addColorStop(.35,'rgba(160,220,255,.32)');grad.addColorStop(1,'rgba(120,200,255,0)');
 gctx.fillStyle=grad;gctx.fillRect(0,0,128,128);
 const starHalo=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(glowCanvas),transparent:true,opacity:.55,blending:THREE.AdditiveBlending,depthWrite:false}));
-starHalo.scale.setScalar(3.1);starHalo.position.z=-.05;starGroup.add(starHalo);
+starHalo.scale.setScalar(3.45);starHalo.position.z=-.05;starGroup.add(starHalo);
 const starRing=new THREE.Mesh(new THREE.RingGeometry(.92,.95,72),new THREE.MeshBasicMaterial({color:0xbdefff,transparent:true,opacity:.3,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));
 starGroup.add(starRing);
+const starDustGeo=new THREE.BufferGeometry(),SDP=new Float32Array(60*3);
+for(let i=0;i<60;i++){const a=i/60*Math.PI*2,r=rand(.95,1.35);SDP.set([Math.cos(a)*r,Math.sin(a)*r*.82,rand(-.12,.12)],i*3);}
+starDustGeo.setAttribute('position',new THREE.BufferAttribute(SDP,3));
+const starDust=new THREE.Points(starDustGeo,new THREE.PointsMaterial({color:0xd8f2ff,size:.045,transparent:true,opacity:.75,blending:THREE.AdditiveBlending,depthWrite:false}));
+starGroup.add(starDust);
 const starGlow=new THREE.PointLight(0x9ceaff,2.6,8);starGlow.position.copy(starGroup.position);scene.add(starGlow);
 // 场景切换冲击波环（单道，扩散淡出，不泛白）
 shockMesh=new THREE.Mesh(new THREE.RingGeometry(.965,1,96),new THREE.MeshBasicMaterial({color:0xcdf1ff,transparent:true,opacity:0,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));
@@ -482,12 +547,20 @@ function animate(){
    arc.geometry.attributes.position.needsUpdate=true;
    arc.material.opacity=.22*energyAmt*(.6+.4*Math.sin(elapsed*7+arc.userData.phase*3));}
   for(const ring of ripples){ring.visible=!LOWQ;if(LOWQ)continue;const p=(elapsed/2.4+ring.userData.phase)%1;
-   ring.scale.setScalar(.3+p*1.7);ring.material.opacity=(1-p)*.2*energyAmt;}
+   ring.scale.setScalar(.3+p*1.9);ring.material.opacity=(1-p)*.26*energyAmt;}
  }
  starGroup.visible=(state==='tree'||state==='name');starGlow.visible=starGroup.visible;
- if(starGroup.visible){const pulse=1+Math.sin(elapsed*1.5708)*.05;starGroup.scale.setScalar(pulse);starOuter.rotation.z=elapsed*.07;starRing.rotation.z=-elapsed*.05;starHalo.material.opacity=.48+Math.sin(elapsed*1.5708)*.12;}
+ if(starGroup.visible){const pulse=1+Math.sin(elapsed*1.5708)*.05;starGroup.scale.setScalar(pulse);starOuter.rotation.z=elapsed*.07;starRing.rotation.z=-elapsed*.05;starHalo.material.opacity=.54+Math.sin(elapsed*1.5708)*.13;}
  for(const r of lakeRings){const p=(elapsed*.22+r.userData.phase/(Math.PI*2))%1;r.scale.setScalar(.3+p*3.8);r.material.opacity=(1-p)*.18;}
  const sp=snowGeo.attributes.position.array;for(let i=0;i<SNOW;i++){const j=i*3;sp[j+1]-=snowVel[i]*dt;sp[j]+=(Math.sin(elapsed+i)*.12)*dt;if(sp[j+1]<-5){sp[j+1]=9;sp[j]=rand(-13,13);}}snowGeo.attributes.position.needsUpdate=true;
+ if(!LOWQ){ambDust.m.uniforms.uTime.value=elapsed;nearSnow.m.uniforms.uTime.value=elapsed;
+  riseDust.m.uniforms.uTime.value=elapsed;riseDust.m.uniforms.uFade.value=mat.uniforms.uTree.value;
+  for(const mt of meteors){const ph=((elapsed+mt.userData.off)%mt.userData.per)/1.6;
+   if(ph<1){mt.position.set(mt.userData.x0-ph*7,mt.userData.y0-ph*3.1,-9);mt.material.opacity=Math.sin(Math.PI*ph)*.75;}
+   else{mt.material.opacity=0;if(ph>3){mt.userData.x0=rand(-4,9);mt.userData.y0=rand(5.5,8.5);}}}
+  cloudGroup.visible=mat.uniforms.uCloud.value>.03;
+  if(cloudGroup.visible){cloudGroup.rotation.z=elapsed*.035;for(const a2 of cloudGroup.children){a2.rotation.z+=dt*a2.userData.sp;a2.material.opacity=.15*mat.uniforms.uCloud.value;}}
+  starDust.rotation.z=elapsed*.22;}
  camera.position.x=Math.sin(elapsed*.08)*.22;camera.position.y=1.65+Math.sin(elapsed*.13)*.08;camera.lookAt(0,0,0);
  bgPX+=(bgTX-bgPX)*.04;bgPY+=(bgTY-bgPY)*.04;
  document.documentElement.style.setProperty('--px',bgPX.toFixed(3));
@@ -495,7 +568,7 @@ function animate(){
  renderer.render(scene,camera);
 }
 animate();
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,PIXEL_CAP));mat.uniforms.uPixelRatio.value=Math.min(devicePixelRatio,PIXEL_CAP);energyMat.uniforms.uPixelRatio.value=Math.min(devicePixelRatio,PIXEL_CAP);});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,PIXEL_CAP));mat.uniforms.uPixelRatio.value=Math.min(devicePixelRatio,PIXEL_CAP);energyMat.uniforms.uPixelRatio.value=Math.min(devicePixelRatio,PIXEL_CAP);for(const L of [ambDust,nearSnow,riseDust])L.m.uniforms.uPixelRatio.value=Math.min(devicePixelRatio,PIXEL_CAP);});
 
 // 启动时自动演示：降临提示后展示树，再切换名字
 setTimeout(()=>{if(document.querySelector('#intro').classList.contains('hide'))return;},500);
