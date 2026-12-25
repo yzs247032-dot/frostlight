@@ -33,9 +33,58 @@ button:active{transform:scale(.97)}
 footer{position:fixed;left:22px;bottom:20px;z-index:2;font-size:8px;letter-spacing:.2em;color:rgba(184,221,237,.55)}
 @keyframes pulse{0%,100%{opacity:.65;transform:scale(.95)}50%{opacity:1;transform:scale(1.08)}}
 @media(max-width:600px){header{top:14px;left:14px;font-size:10px}#caption{top:12%;font-size:10px}#controls{bottom:12px}#controls button{padding:8px 12px;font-size:10px}#camwrap{width:88px;height:66px;bottom:65px;right:8px}footer{left:12px;bottom:16px;font-size:7px}}
+
+/* ===== FROSTLIGHT 背景环境升级：多层冬夜场景 ===== */
+:root{--px:0;--py:0}
+#bg{position:fixed;inset:-4%;z-index:0;pointer-events:none;overflow:hidden;
+ background:linear-gradient(180deg,#02081a 0%,#061a38 34%,#0a2a52 55%,#0d3358 68%,#071a30 100%)}
+#bg .layer{position:absolute;inset:0;background-size:cover;background-position:center;pointer-events:none}
+#bg-stars{background-image:url('assets/stars.jpg');opacity:.55;mix-blend-mode:screen;
+ transform:translate3d(calc(var(--px)*-6px),calc(var(--py)*-4px),0);
+ -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 45%,transparent 78%);
+ mask-image:linear-gradient(180deg,#000 0%,#000 45%,transparent 78%)}
+#bg-mountains{background-image:url('assets/bg-mountains.jpg');background-position:center 62%;opacity:.92;
+ filter:brightness(.84) saturate(1.05) contrast(1.04);
+ transform:translate3d(calc(var(--px)*-10px),calc(var(--py)*-6px),0) scale(1.02)}
+#bg-ice{top:auto;height:42%;background-image:url('assets/ice.jpg');background-position:center 30%;
+ opacity:.42;mix-blend-mode:soft-light;animation:iceShimmer 9s ease-in-out infinite alternate;
+ transform:translate3d(calc(var(--px)*-14px),calc(var(--py)*-5px),0);
+ -webkit-mask-image:linear-gradient(180deg,transparent,#000 38%,#000 100%);
+ mask-image:linear-gradient(180deg,transparent,#000 38%,#000 100%)}
+@keyframes iceShimmer{from{opacity:.34}to{opacity:.52}}
+#bg .pine{width:36%;height:72%;top:auto;bottom:6%;background-image:url('assets/pine.jpg');
+ background-size:cover;opacity:.34;filter:blur(2px) brightness(.8) saturate(.9)}
+#bg-pine-l{left:-6%;right:auto;background-position:left center;
+ transform:translate3d(calc(var(--px)*-20px),calc(var(--py)*-8px),0);
+ -webkit-mask-image:radial-gradient(ellipse 90% 80% at 18% 55%,#000 30%,transparent 72%);
+ mask-image:radial-gradient(ellipse 90% 80% at 18% 55%,#000 30%,transparent 72%)}
+#bg-pine-r{right:-6%;left:auto;background-position:right center;
+ transform:translate3d(calc(var(--px)*-20px),calc(var(--py)*-8px),0) scaleX(-1);
+ -webkit-mask-image:radial-gradient(ellipse 90% 80% at 18% 55%,#000 30%,transparent 72%);
+ mask-image:radial-gradient(ellipse 90% 80% at 18% 55%,#000 30%,transparent 72%)}
+#bg-moon{background:radial-gradient(circle at 82% 12%,rgba(220,242,255,.5),rgba(150,205,255,.16) 18%,transparent 42%),
+ radial-gradient(ellipse at 50% 108%,rgba(140,210,255,.28),transparent 55%);mix-blend-mode:screen}
+#bg-mist{background:linear-gradient(180deg,transparent 46%,rgba(170,215,245,.13) 60%,rgba(140,195,235,.2) 72%,transparent 88%);
+ filter:blur(6px);animation:mistDrift 26s ease-in-out infinite alternate}
+@keyframes mistDrift{from{transform:translateX(-1.6%)}to{transform:translateX(1.6%)}}
+#bg-lakeglow{top:auto;height:34%;background:radial-gradient(ellipse 42% 90% at 38% 0%,rgba(170,225,255,.34),rgba(110,190,240,.12) 45%,transparent 72%);
+ mix-blend-mode:screen;animation:iceShimmer 7s ease-in-out infinite alternate}
+#app{z-index:1}
+.vignette{z-index:2}
+@media (prefers-reduced-motion:reduce){#bg-ice,#bg-mist,#bg-lakeglow{animation:none}}
 </style>
 </head>
 <body>
+<div id="bg" aria-hidden="true">
+<div class="layer" id="bg-stars"></div>
+<div class="layer" id="bg-mountains"></div>
+<div class="layer" id="bg-ice"></div>
+<div class="layer pine" id="bg-pine-l"></div>
+<div class="layer pine" id="bg-pine-r"></div>
+<div class="layer" id="bg-moon"></div>
+<div class="layer" id="bg-mist"></div>
+<div class="layer" id="bg-lakeglow"></div>
+</div>
 <div id="app"><canvas id="scene"></canvas></div>
 <div class="vignette"></div>
 <header>FROSTLIGHT<small>A WINTER MAGIC EXPERIENCE</small></header>
@@ -52,11 +101,11 @@ footer{position:fixed;left:22px;bottom:20px;z-index:2;font-size:8px;letter-spaci
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
 const canvas=document.querySelector('#scene');
-const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));
 renderer.setSize(innerWidth,innerHeight);
-renderer.outputColorSpace=THREE.SRGBColorSpace;
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x061321);scene.fog=new THREE.FogExp2(0x071a2b,.018);
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.setClearColor(0x000000,0);
+const scene=new THREE.Scene();scene.background=null;scene.fog=new THREE.FogExp2(0x0a2038,.008);
 const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.1,150);camera.position.set(0,1.8,17);
 scene.add(new THREE.AmbientLight(0x9bc9e4,.65));
 const key=new THREE.PointLight(0x8bdcff,2.4,35);key.position.set(-3,6,5);scene.add(key);
@@ -166,7 +215,7 @@ snowGeo.setAttribute('position',new THREE.BufferAttribute(snow,3));
 scene.add(new THREE.Points(snowGeo,new THREE.PointsMaterial({color:0xe1f7ff,size:.055,transparent:true,opacity:.65,depthWrite:false})));
 
 function makeLake(){
- const g=new THREE.PlaneGeometry(80,40,1,1);const m=new THREE.MeshBasicMaterial({color:0x09263a,transparent:true,opacity:.6,side:THREE.DoubleSide});
+ const g=new THREE.PlaneGeometry(80,40,1,1);const m=new THREE.MeshBasicMaterial({color:0x09263a,transparent:true,opacity:.32,side:THREE.DoubleSide});
  const lake=new THREE.Mesh(g,m);lake.rotation.x=-Math.PI/2;lake.position.set(0,-4.25,-1);scene.add(lake);
  for(let i=0;i<22;i++){const ring=new THREE.Mesh(new THREE.RingGeometry(.04,.055,64),new THREE.MeshBasicMaterial({color:0x83dfff,transparent:true,opacity:.14,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.set(-3.45,-4.19,.15);scene.add(ring);ring.userData.phase=i/22*Math.PI*2;lakeRings.push(ring);}
 }
@@ -180,6 +229,8 @@ const starGlow=new THREE.PointLight(0x9ceaff,2.6,8);starGlow.position.copy(starM
 
 // 动画主循环
 const clock=new THREE.Clock();let elapsed=0;
+let bgTX=0,bgTY=0,bgPX=0,bgPY=0;
+addEventListener('pointermove',e=>{bgTX=(e.clientX/innerWidth-.5)*2;bgTY=(e.clientY/innerHeight-.5)*2;},{passive:true});
 function animate(){
  requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.033);elapsed+=dt;mat.uniforms.uTime.value=elapsed;
  const pos=geo.attributes.position.array,target=targetsByScene.current;
@@ -198,6 +249,9 @@ function animate(){
  for(const r of lakeRings){const p=(elapsed*.22+r.userData.phase/(Math.PI*2))%1;r.scale.setScalar(.3+p*3.8);r.material.opacity=(1-p)*.18;}
  const sp=snowGeo.attributes.position.array;for(let i=0;i<SNOW;i++){const j=i*3;sp[j+1]-=snowVel[i]*dt;sp[j]+=(Math.sin(elapsed+i)*.12)*dt;if(sp[j+1]<-5){sp[j+1]=9;sp[j]=rand(-13,13);}}snowGeo.attributes.position.needsUpdate=true;
  camera.position.x=Math.sin(elapsed*.08)*.22;camera.position.y=1.65+Math.sin(elapsed*.13)*.08;camera.lookAt(0,0,0);
+ bgPX+=(bgTX-bgPX)*.04;bgPY+=(bgTY-bgPY)*.04;
+ document.documentElement.style.setProperty('--px',bgPX.toFixed(3));
+ document.documentElement.style.setProperty('--py',bgPY.toFixed(3));
  renderer.render(scene,camera);
 }
 animate();
