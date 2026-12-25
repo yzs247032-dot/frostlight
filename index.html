@@ -840,12 +840,12 @@ function setScene(type,opts={}){
  transStart=now;busyUntil=now+transDur*1000;
  director.enterScene(type,{regrow:transRegrow,opening},transDur,from);
 
- captureIgnoreSway=(type==='name'); // 名字幕：起点取未摆转位置，摆转在幕内渐停回正面
+ captureIgnoreSway=(type==='name'||from==='name'); // 起点取未摆转的正直树身，避免把摆转角度冻结成歪树
  const startPos=capturePositions(now);
  captureIgnoreSway=false;
  const tgt=TARGETS[type],fromMeta=TARGETS[from]?TARGETS[from].meta:null;
- // 捕获后稳定期变换归零：起点已包含摆转/旋转，着色器不再叠加
- if(type!=='name')swayAmt=0; // 名字幕保留摆转量，tick 中渐衰减至正面
+ // 从名字切回树/去星云：保留当前摆转量由着色器继续施加，再在融回期平滑回正，不瞬间歪一下
+ if(type!=='name'&&from!=='name')swayAmt=0;
  nebAmt=0;nebRot=0;
  pUniforms.uSway.value=swayAmt;pUniforms.uNebAmt.value=0;pUniforms.uNebRot.value=0;
 
@@ -1648,6 +1648,7 @@ function tick(){
 
  /* 稳定期自主运动：树摆转 / 星云差速旋转与呼吸（转换时已在 setScene 归零） */
  if(((stable&&state==='tree')||state==='name')&&!REDUCED)swayAmt=Math.min(1,swayAmt+dt/3); // 整树一体极微摆转，名字幕不重组
+ else if(transFrom==='name'&&(state==='tree'||state==='cloud'))swayAmt=Math.max(0,swayAmt-dt/3.9); // 融回期平滑回正，不歪
  else if(state!=='tree'&&state!=='name')swayAmt=0;
  pUniforms.uSway.value=swayAmt;
  if(stable&&state==='cloud'){
