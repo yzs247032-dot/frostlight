@@ -137,7 +137,7 @@ h1{font-size:clamp(28px,7vw,58px);font-weight:300;letter-spacing:.24em;margin:12
   <h1>FROSTLIGHT</h1>
   <p>让星光，为这个冬夜点亮奇迹</p>
   <button id="start">开启圣诞魔法</button>
-  <div id="hint">建议横屏体验 · 可使用下方按钮或摄像头手势<br>向右滑动 → 名字 · 五指张开 → 星云 · 捏合 → 祝福 · 握拳 → 圣诞树</div>
+  <div id="hint">建议横屏体验 · 可使用下方按钮或摄像头手势<br>向右滑动 → 名字 · 五指张开 → 星云 · 捏合 → 祝福 · 握拳 → 圣诞树重组</div>
  </div>
 </div>
 
@@ -157,10 +157,11 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const lerp=(a,b,t)=>a+(b-a)*t;
 const rand=(a,b)=>a+Math.random()*(b-a);
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
-// 缓动：smootherstep（两端速度为 0）；dwell 版中点附近放慢（途经光球时短暂停留）
-function easeJS(t,dwell){
+// 缓动（速度连续）：第一段缓入 2t²-t³（起速0、末速1），第二段缓出 t+t²-t³（起速1、末速0），
+// 两段在中途点速度衔接、不停顿堆积；dwell 版第二段中点附近放慢（途经光球时短暂停留）
+function easeJS(t,seg,dwell){
  t=clamp(t,0,1);
- let e=t*t*t*(t*(t*6-15)+10);
+ let e=seg===0?(2*t*t-t*t*t):(t+t*t-t*t*t);
  if(dwell)e+=0.6*Math.sin(2*Math.PI*e)/(2*Math.PI);
  return e;
 }
@@ -218,44 +219,45 @@ function assignTree(arr,meta,indices,scale){
   let x,y,z,order,radial;
   if(cat<0.045){ // 主干：先于枝叶显现
    const u=Math.random();
-   x=gauss()*0.09;z=gauss()*0.06;y=-3.95+u*3.1;
+   x=gauss()*0.13;z=gauss()*0.1;y=-3.95+u*3.1;
    order=u*0.25;radial=0;
   }else{
-   const layer=Math.min(LAYERS-1,Math.floor(Math.pow(Math.random(),1.18)*LAYERS));
+   const layer=Math.min(LAYERS-1,Math.floor(Math.pow(Math.random(),0.92)*LAYERS));
    const R=layerR(layer),yB=layerY(layer);
    order=layer/(LAYERS-1);
    if(cat<0.58){ // 枝条：沿枝由内向外，枝端下垂、末端更密，层间留裙边间隙
     const branches=12-layer;
     const bAng=(Math.floor(rand(0,branches))/branches)*Math.PI*2+layer*0.72;
-    const t=Math.pow(Math.random(),0.72);
-    const a=bAng+rand(-1,1)*(0.17*(1-t)+0.035);
-    const r=R*(0.08+0.92*t)+rand(-0.05,0.05);
-    x=Math.cos(a)*r;z=Math.sin(a)*r*0.62;
-    y=yB+0.58-0.66*t*t+rand(-0.07,0.07);
+    const t=Math.pow(Math.random(),0.95);
+    const a=bAng+rand(-1,1)*(0.3*(1-t)+0.1)+gauss()*0.06;
+    const r=R*(0.08+0.92*t)+gauss()*0.13;
+    x=Math.cos(a)*r;z=Math.sin(a)*r*0.78;
+    y=yB+0.58-0.66*t*t+gauss()*0.15;
     radial=t;
    }else if(cat<0.88){ // 内部填充（比例增，树体更实）：靠轴心较密，给树体纵深
     const u=clamp(order+rand(-0.06,0.06),0,1);
-    const rr=(0.42+2.55*Math.pow(1-u,1.05))*0.62*Math.sqrt(Math.random());
+    const rr=(0.42+2.55*Math.pow(1-u,1.05))*0.8*Math.sqrt(Math.random());
     const a=rand(0,Math.PI*2);
-    x=Math.cos(a)*rr;z=Math.sin(a)*rr*0.62;y=TREE_BASE+0.1+u*6.7;
+    x=Math.cos(a)*rr;z=Math.sin(a)*rr*0.78;y=TREE_BASE+0.1+u*6.7+gauss()*0.2;
     radial=rr/2.97;
    }else if(cat<0.96){ // 边缘细星尘：裙边外缘一圈微光
-    const a=rand(0,Math.PI*2),r=R*rand(0.95,1.1);
-    x=Math.cos(a)*r;z=Math.sin(a)*r*0.62;y=yB+rand(-0.14,0.28);
+    const a=rand(0,Math.PI*2),r=R*rand(0.88,1.24);
+    x=Math.cos(a)*r;z=Math.sin(a)*r*0.78;y=yB+rand(-0.32,0.46);
     radial=1;
    }else if(cat<0.985){ // 螺旋光带：少量，沿树身缓缓盘绕的装饰光
     const u=Math.random(),a=u*Math.PI*7+0.6;
-    const r=(0.42+2.55*Math.pow(1-u,1.05))+0.08;
-    x=Math.cos(a)*r;z=Math.sin(a)*r*0.62;y=-3.35+u*6.6;
+    const r=(0.42+2.55*Math.pow(1-u,1.05))+rand(-0.06,0.26);
+    x=Math.cos(a)*r;z=Math.sin(a)*r*0.78;y=-3.35+u*6.6+gauss()*0.12;
     order=u;radial=1;
    }else{ // 枝端冰晶光点（细节，最后点亮）
     const branches=12-layer;
     const bAng=(Math.floor(rand(0,branches))/branches)*Math.PI*2+layer*0.72;
-    const r=R*rand(1.0,1.06);
-    x=Math.cos(bAng)*r;z=Math.sin(bAng)*r*0.62;y=yB-0.08+rand(-0.04,0.04);
+    const r=R*rand(0.94,1.16);
+    x=Math.cos(bAng+gauss()*0.09)*r;z=Math.sin(bAng)*r*0.78;y=yB-0.08+gauss()*0.11;
     radial=1;
    }
   }
+  if(cat>=0.045){x+=gauss()*0.06;y+=gauss()*0.07;z+=gauss()*0.09;}
   // 以树心为基准缩放（名字场景的树略小，给文字让出呼吸感）
   arr[i*3]  =TREE_X+x*scale;
   arr[i*3+1]=-0.1+(y+0.1)*scale;
@@ -295,9 +297,9 @@ function assignText(arr,meta,indices,text,cx,cy,w,h,group){
   const fx=(p[0]-s.minX)/bw, fy=(p[1]-s.minY)/bh;      // 0..1，fy 上→下
   const charF=fx*s.chars;
   const charIdx=Math.min(s.chars-1,Math.floor(charF));
-  arr[pi*3]  =cx+(p[0]-(s.minX+s.maxX)/2)*k+rand(-0.016,0.016);
-  arr[pi*3+1]=cy-((p[1]-(s.minY+s.maxY)/2)*k)+rand(-0.016,0.016);
-  arr[pi*3+2]=gauss()*0.22;
+  arr[pi*3]  =cx+(p[0]-(s.minX+s.maxX)/2)*k+gauss()*0.055;
+  arr[pi*3+1]=cy-((p[1]-(s.minY+s.maxY)/2)*k)+gauss()*0.045;
+  arr[pi*3+2]=gauss()*0.42;
   meta[pi*3]=group;
   meta[pi*3+1]=charIdx+(charF-charIdx);   // 字序 + 字内左→右
   meta[pi*3+2]=fy;                        // 字内上→下
@@ -308,19 +310,19 @@ function assignText(arr,meta,indices,text,cx,cy,w,h,group){
 function assignCloud(arr,meta,indices){
  for(const i of indices){
   const cat=Math.random();let x,y,z,rNorm;
-  if(cat<0.18){ // 核心：密而亮的扁椭球
-   const r=Math.pow(Math.random(),1.5)*1.15,a=rand(0,Math.PI*2);
-   x=Math.cos(a)*r*1.25;y=0.2+Math.sin(a)*r*0.62+gauss()*0.14;z=gauss()*0.55;
+  if(cat<0.12){ // 核心：密而亮的扁椭球
+   const r=Math.pow(Math.random(),1.12)*1.5,a=rand(0,Math.PI*2);
+   x=Math.cos(a)*r*1.35;y=0.2+Math.sin(a)*r*0.74+gauss()*0.22;z=gauss()*0.8;
    rNorm=r/5;
-  }else if(cat<0.8){ // 螺旋臂：3 臂，半径越大转角越大，臂宽随半径收窄
-   const arm=Math.floor(rand(0,3)),t=Math.pow(Math.random(),0.82),r=0.45+t*4.35;
-   const a=arm*Math.PI*2/3+t*2.7+gauss()*(0.34*(1-t)+0.07);
-   x=Math.cos(a)*r*1.18;y=0.2+Math.sin(a)*r*0.5+gauss()*(0.3*(1-t)+0.06);
-   z=gauss()*(0.9*(1-t)+0.25);
+  }else if(cat<0.72){ // 螺旋臂：3 臂，半径越大转角越大，臂宽随半径收窄
+   const arm=Math.floor(rand(0,3)),t=Math.pow(Math.random(),0.96),r=0.55+t*4.7;
+   const a=arm*Math.PI*2/3+t*2.7+gauss()*(0.52*(1-t)+0.14);
+   x=Math.cos(a)*r*1.22;y=0.2+Math.sin(a)*r*0.58+gauss()*(0.46*(1-t)+0.13);
+   z=gauss()*(1.2*(1-t)+0.45);
    rNorm=r/5;
   }else{ // 外围尘埃晕：稀疏丝状
-   const r=rand(1.2,5.1),a=rand(0,Math.PI*2);
-   x=Math.cos(a)*r*1.18;y=0.2+Math.sin(a)*r*0.48+gauss()*0.4;z=gauss()*1.1;
+   const r=rand(1.5,5.6),a=rand(0,Math.PI*2);
+   x=Math.cos(a)*r*1.22;y=0.2+Math.sin(a)*r*0.56+gauss()*0.58;z=gauss()*1.45;
    rNorm=r/5;
   }
   arr[i*3]=x;arr[i*3+1]=y;arr[i*3+2]=z;
@@ -358,7 +360,7 @@ const seedArr=new Float32Array(N),sizeArr=new Float32Array(N),colorArr=new Float
 for(let i=0;i<N;i++){
  seedArr[i]=Math.random();
  const sr=Math.random();
- sizeArr[i]=sr<0.7?rand(0.42,0.95):(sr<0.945?rand(0.95,1.35):rand(1.4,1.8)); // 少量大光点作细节
+ sizeArr[i]=sr<0.7?rand(0.35,0.8):(sr<0.945?rand(0.8,1.14):rand(1.18,1.52)); // 少量大光点作细节
  const cr=Math.random();let c;
  if(cr<0.07)c=new THREE.Color().setHSL(rand(0.095,0.125),rand(0.48,0.6),rand(0.64,0.76)); // 约 7% 香槟金
  else if(cr<0.52)c=new THREE.Color().setHSL(rand(0.53,0.58),rand(0.07,0.2),rand(0.66,0.82)); // 银白
@@ -373,9 +375,9 @@ const cur={
  misc:new Float32Array(N*2),group:new Float32Array(N),
 };
 for(let i=0;i<N;i++){ // 初始：冰湖上空稀疏微光，开场后受星光吸引成树
- cur.start[i*3]=TREE_X+gauss()*3.4;
- cur.start[i*3+1]=rand(LAKE_Y+0.15,-0.6);
- cur.start[i*3+2]=gauss()*1.2;
+ cur.start[i*3]=TREE_X+gauss()*4.2;
+ cur.start[i*3+1]=LAKE_Y+rand(0.1,2.2);
+ cur.start[i*3+2]=gauss()*1.5;
  cur.mid.set(cur.start.subarray(i*3,i*3+3),i*3);
  cur.target.set(cur.start.subarray(i*3,i*3+3),i*3);
  cur.timing.set([0,1,1,1],i*4);
@@ -398,7 +400,7 @@ pGeo.setAttribute('aSeed',new THREE.BufferAttribute(seedArr,1));
 
 const pUniforms={
  uTime:{value:0},uElapsed:{value:99},uPixelRatio:{value:Math.min(devicePixelRatio,PIXEL_CAP)},
- uGlow:{value:0.8},uSway:{value:0},uNebRot:{value:0},uNebAmt:{value:0},
+ uGlow:{value:0.72},uSway:{value:0},uNebRot:{value:0},uNebAmt:{value:0},
  uCharge:{value:0},uIgnite:{value:-1},uIgniteMode:{value:0},
  uTreeAmt:{value:0},uNameAmt:{value:0},uCloudAmt:{value:0},uOpenVis:{value:0},
 };
@@ -414,9 +416,9 @@ const pMat=new THREE.ShaderMaterial({
  uniform float uCharge;uniform float uIgnite;uniform float uIgniteMode;
  uniform float uTreeAmt;uniform float uNameAmt;uniform float uCloudAmt;uniform float uOpenVis;
  varying vec3 vColor;varying float vAlpha;varying float vSpark;
- float easeFn(float t,float dwell){
+ float easeFn(float t,float seg,float dwell){
   t=clamp(t,0.0,1.0);
-  float e=t*t*t*(t*(t*6.0-15.0)+10.0);
+  float e=seg<0.5?(2.0*t*t-t*t*t):(t+t*t-t*t*t); // 速度连续：中途点不停顿
   if(dwell>0.5)e+=0.6*sin(6.28318*e)/6.28318;
   return e;
  }
@@ -425,8 +427,8 @@ const pMat=new THREE.ShaderMaterial({
   float dwell=aMisc.y;
   float t1=clamp((uElapsed-aTiming.x)/max(aTiming.y,0.001),0.0,1.0);
   float t2=clamp((uElapsed-aTiming.z)/max(aTiming.w,0.001),0.0,1.0);
-  float e1=easeFn(t1,0.0);
-  float e2=easeFn(t2,dwell);
+  float e1=easeFn(t1,0.0,0.0);
+  float e2=easeFn(t2,1.0,dwell);
   // 少量过冲回弹：仅在第二段末尾出现，t2=1 时严格归零
   float over=aMisc.x*sin(3.14159*smoothstep(0.72,1.0,t2));
   vec3 p;
@@ -440,16 +442,21 @@ const pMat=new THREE.ShaderMaterial({
   }
   float settled=step(0.999,t2);
   // 稳定期极轻的呼吸漂浮（文字组更克制，保证笔画清晰）
-  float idleAmp=mix(0.02,0.006,step(0.5,aGroup)*step(aGroup,1.5)+step(2.5,aGroup));
+  float idleAmp=mix(0.032,0.009,step(0.5,aGroup)*step(aGroup,1.5)+step(2.5,aGroup));
   p.x+=sin(uTime*0.5+aSeed*43.0)*idleAmp*settled;
   p.y+=cos(uTime*0.42+aSeed*61.0)*idleAmp*0.8*settled;
+  // 运动中分散呼吸：到达前保持个体漂移，不挤成一团（capturePositions 同步镜像）
+  float transit=(1.0-settled)*step(aTiming.x,uElapsed);
+  p.x+=sin(uTime*0.62+aSeed*53.0)*0.045*transit;
+  p.y+=cos(uTime*0.55+aSeed*71.0)*0.035*transit;
+  p.z+=sin(uTime*0.48+aSeed*37.0)*0.03*transit;
   // 圣诞树稳定期：整树绕树轴缓慢 3D 摆转 ±20°（仅稳定期，转换时 uSway 归零）
   if(uSway>0.001&&aGroup<0.5){
    float ang=sin(uTime*0.3)*0.35*uSway;
-   vec2 rel=vec2(p.x-(${TREE_X.toFixed(2)}),p.z/0.62);
+   vec2 rel=vec2(p.x-(${TREE_X.toFixed(2)}),p.z/0.78);
    float ca=cos(ang),sa=sin(ang);
    rel=mat2(ca,-sa,sa,ca)*rel;
-   p.x=${TREE_X.toFixed(2)}+rel.x;p.z=rel.y*0.62;
+   p.x=${TREE_X.toFixed(2)}+rel.x;p.z=rel.y*0.78;
   }
   // 星云自主：缓慢差速旋转（内快外慢）+ 舒展收缩呼吸
   if(uNebAmt>0.001&&aGroup>1.5&&aGroup<2.5){
@@ -498,8 +505,8 @@ const pMat=new THREE.ShaderMaterial({
    float coord=mix((p.y+3.9)/8.2,(p.x-1.6)/3.6,uIgniteMode);
    bright+=exp(-pow((coord-uIgnite)/0.09,2.0))*0.8;
   }
-  vSpark=step(1.32,aSize)*pow(max(0.0,sin(uTime*0.8+aSeed*83.0)),6.0);
-  vAlpha=clamp(alpha*tw*bright,0.0,1.25)*uOpenVis; // 开场洒落星尘前主粒子完全隐藏
+  vSpark=step(1.14,aSize)*pow(max(0.0,sin(uTime*0.8+aSeed*83.0)),6.0);
+  vAlpha=clamp(alpha*tw*bright,0.0,1.05)*uOpenVis; // 开场洒落星尘前主粒子完全隐藏
   vec4 mv=modelViewMatrix*vec4(p,1.0);
   gl_Position=projectionMatrix*mv;
   // 点径克制防过曝
@@ -515,7 +522,7 @@ const pMat=new THREE.ShaderMaterial({
   float core=smoothstep(0.5,0.05,d);
   float halo=exp(-d*15.0)*0.2;
   float cross=(exp(-abs(q.x)*32.0)+exp(-abs(q.y)*32.0))*0.18*vSpark;
-  gl_FragColor=vec4(vColor,(core*0.44+halo+cross)*vAlpha*uGlow);
+  gl_FragColor=vec4(vColor,(core*0.37+halo*0.8+cross)*vAlpha*uGlow);
  }`,
 });
 const particles=new THREE.Points(pGeo,pMat);
@@ -527,11 +534,14 @@ scene.add(particles);
    每幕为每粒子计算 中途点 / 两段时序 / 弧线 / 透明度。
    转换锁：busyUntil + pendingScene（只保留最新触发，动画中排队）。
    ================================================================ */
-const DUR={tree:8,name:8,cloud:9,wish:7};       // 各幕时长（秒）
-const OPENING_DUR=16.4;                          // 开场：星独自降临→双触水涟漪→洒星尘→树生长
+const DUR={tree:2.2,name:8,cloud:9,wish:7};     // 各幕时长（秒）；tree 为开场后快速归位（开场仪式只播一次）
+const OPENING_DUR=16.4;                          // 开场仪式时长
+const REGROW_DUR=8;                              // 握拳触发的完整重组生长时长                          // 开场：星独自降临→双触水涟漪→洒星尘→树生长
 let state='idle';                                // idle / tree / name / cloud / wish
 let transFrom='idle',transStart=0,transDur=0,busyUntil=0,pendingScene=null;
 let started=false,userOperated=false,autoTimer=null;
+let openingDone=false;                            // 开场仪式只播一次，之后回树只做温和快速归位
+let transRegrow=false,pendingOpts=null;           // 完整重组生长仅握拳手势触发；排队时保留该标记
 let swayAmt=0,nebRot=0,nebAmt=0,captureIgnoreSway=false;                 // 稳定期摆转 / 星云旋转（JS 镜像，供捕获位置）
 
 // 捕获当前真实位置：与顶点着色器同一公式（含摆转与星云差速旋转），转换起点零跳变
@@ -544,24 +554,37 @@ function capturePositions(now){
   const d1=cur.timing[i*4],dur1=cur.timing[i*4+1],d2=cur.timing[i*4+2],dur2=cur.timing[i*4+3];
   let x,y,z;
   if(elapsed<d2){
-   const e=easeJS((elapsed-d1)/Math.max(dur1,0.001),false);
+   const e=easeJS((elapsed-d1)/Math.max(dur1,0.001),0,false);
    const arcK=4*e*(1-e);
    x=lerp(cur.start[j],cur.mid[j],e)+cur.arc1[j]*arcK;
    y=lerp(cur.start[j+1],cur.mid[j+1],e)+cur.arc1[j+1]*arcK;
    z=lerp(cur.start[j+2],cur.mid[j+2],e)+cur.arc1[j+2]*arcK;
   }else{
    const t2=clamp((elapsed-d2)/Math.max(dur2,0.001),0,1);
-   const e=easeJS(t2,cur.misc[i*2+1]>0.5);
+   const e=easeJS(t2,1,cur.misc[i*2+1]>0.5);
    const over=cur.misc[i*2]*Math.sin(Math.PI*smooth(0.72,1,t2));
    const arcK=4*e*(1-e);
    x=lerp(cur.mid[j],cur.target[j],e+over)+cur.arc2[j]*arcK;
    y=lerp(cur.mid[j+1],cur.target[j+1],e+over)+cur.arc2[j+1]*arcK;
    z=lerp(cur.mid[j+2],cur.target[j+2],e+over)+cur.arc2[j+2]*arcK;
   }
+  { // 镜像 shader 的 idle/transit 呼吸偏移，保证捕获位置与画面一致
+   const tt=now/1000,sd=seedArr[i];
+   const t2v=clamp((elapsed-d2)/Math.max(dur2,0.001),0,1);
+   const settled=t2v>=0.999?1:0;
+   const g=cur.group[i];
+   const idleAmp=((g>0.5&&g<1.5)||g>2.5)?0.009:0.032;
+   x+=Math.sin(tt*0.5+sd*43)*idleAmp*settled;
+   y+=Math.cos(tt*0.42+sd*61)*idleAmp*0.8*settled;
+   const transit=(1-settled)*(elapsed>=d1?1:0);
+   x+=Math.sin(tt*0.62+sd*53)*0.045*transit;
+   y+=Math.cos(tt*0.55+sd*71)*0.035*transit;
+   z+=Math.sin(tt*0.48+sd*37)*0.03*transit;
+  }
   if(swayAmt>0.001&&cur.group[i]<0.5){
-   const rx=x-TREE_X,rz=z/0.62;
+   const rx=x-TREE_X,rz=z/0.78;
    const ca=Math.cos(swayAng),sa=Math.sin(swayAng);
-   x=TREE_X+rx*ca-rz*sa;z=(rx*sa+rz*ca)*0.62;
+   x=TREE_X+rx*ca-rz*sa;z=(rx*sa+rz*ca)*0.78;
   }
   if(nebAmt>0.001&&cur.group[i]>1.5&&cur.group[i]<2.5){
    let rx=x,ry=y-0.2;
@@ -571,6 +594,12 @@ function capturePositions(now){
    const nx=rx*ca-ry*sa,ny=rx*sa+ry*ca;
    const breath=1+0.045*Math.sin(now/1000*0.21)*nebAmt;
    x=nx*breath;y=0.2+ny*(2-breath);
+   z+=Math.sin(now/1000*0.3+seedArr[i]*37)*0.03*nebAmt;
+  }
+  { // 镜像 shader 蓄能微抖
+   const ch=pUniforms.uCharge.value,tt=now/1000,sd=seedArr[i];
+   x+=Math.sin(tt*5.0+sd*91)*ch*0.008;
+   y+=Math.cos(tt*4.4+sd*67)*ch*0.008;
   }
   out[j]=x;out[j+1]=y;out[j+2]=z;
  }
@@ -588,7 +617,7 @@ function gentleArc(ax,ay,az,bx,by,bz,amt,out,j){
 }
 
 const CAPTIONS={
- tree:'星光凝聚 · 圣诞树重生',
+ tree:'星光归位 · 圣诞树',
  name:'圣诞树正在向李雨锌输送能量',
  cloud:'万千星尘 · 汇聚成银河星云',
  wish:'天天开心 · 愿祝福常伴',
@@ -597,13 +626,16 @@ const CAPTIONS={
 function setScene(type,opts={}){
  if(!TARGETS[type])return;
  const now=performance.now();
- if(now<busyUntil&&type!==state){pendingScene=type;return;}  // 转换锁：只排队最新
- if(type===state&&now<busyUntil)return;
- pendingScene=null;
- const opening=!!opts.opening;
+ if(now<busyUntil&&type!==state){pendingScene=type;pendingOpts=opts;return;} // 转换锁：只排队最新（含握拳重组标记）
+ if(type===state&&now<busyUntil){pendingScene=null;pendingOpts=null;return;} // 点回当前幕=取消排队
+ if(type===state&&!opts.regrow&&!opts.opening)return; // 已在该幕不重演转换（握拳重组除外）
+ pendingScene=null;pendingOpts=null;
+ const opening=!!opts.opening&&!openingDone;   // 开场只播一次，任何方式都不能重播
+ if(opening)openingDone=true;
  const from=state;
+ transRegrow=type==='tree'&&!!opts.regrow&&!opening; // 完整重组仅握拳；按钮/自动回树走快速归位
  transFrom=from;state=type;
- transDur=opening?OPENING_DUR:DUR[type];
+ transDur=opening?OPENING_DUR:(transRegrow?REGROW_DUR:DUR[type]);
  transStart=now;busyUntil=now+transDur*1000;
 
  captureIgnoreSway=(type==='name'); // 名字幕：起点取未摆转位置，摆转在幕内渐停回正面
@@ -621,27 +653,40 @@ function setScene(type,opts={}){
   const tx=tgt.pos[j],ty=tgt.pos[j+1],tz=tgt.pos[j+2];
   const group=tgt.meta[j],order=tgt.meta[j+1],radial=tgt.meta[j+2];
   const fGroup=fromMeta?fromMeta[j]:-1,fOrder=fromMeta?fromMeta[j+1]:seed,fRadial=fromMeta?fromMeta[j+2]:0.5;
-  const detail=sizeArr[i]>1.32?0.55:0;      // 大光点/星芒最后补全
+  const detail=sizeArr[i]>1.14?0.55:0;      // 大光点/星芒最后补全
   let mx,my,mz,d1,dur1,d2,dur2,a0=1,a1=1,a2=1,dwell=0;
-  let arc1Amt=0.16,arc2Amt=0.2;
+  let arc1Amt=0.24,arc2Amt=0.3;
 
   if(type==='tree'){
    /* 幕2 树生长 / 幕7 重组：主干先 → 枝叶逐层舒展（上→下、内→外错峰）→ 细节最后。
       中途点在树轴附近：粒子先汇向轴心，再向外舒展成枝，如新枝抽芽。 */
-   const base=opening?9.0:0.95;                       // 开场：双涟漪+洒星尘+湖面汇集后才孕育树（主干约8.1s起）
-   const loosen=opening?0:(0.2+seed*0.55);           // 文字/星云先松动漂浮
    const isTrunk=radial===0&&order<0.3;
-   if(opening){ // 中途点在湖面：粒子先在湖面聚集，再上升成主干/枝叶，非凭空出现
-    mx=TREE_X+gauss()*1.05;my=LAKE_Y+rand(0.12,0.55);mz=gauss()*0.55;
-   }else{mx=TREE_X+gauss()*0.22;my=lerp(sy,ty,0.72);mz=gauss()*0.16;}
-   if(isTrunk&&!opening){mx=tx;my=ty;mz=tz;}          // 重组主干直接就位
-   // 主干最先，其后枝叶上→下逐层舒展
-   d1=base+loosen+(isTrunk?-0.9:(1-order)*(opening?1.9:1.55))+seed*0.35;
-   dur1=opening?1.7:1.7;
-   d2=d1+dur1+radial*(opening?0.75:0.6)+(opening?detail:detail*0.75); // 内→外，细节最后
-   dur2=opening?1.9:1.55;
-   if(opening){a0=0;a1=0.85;a2=1;} // 触水前零生成粒子
-   arc1Amt=0.22;arc2Amt=0.13;
+   if(opening){ // 开场仪式（只播一次）：双涟漪+洒星尘+湖面汇集后才孕育树（主干约8.1s起）
+    // 中途点摊成宽面：按各自目标横向位置放大散布，湖面汇集不聚团
+    mx=TREE_X+(tx-TREE_X)*1.25+gauss()*0.85;my=LAKE_Y+rand(0.05,1.5);mz=tz*1.3+gauss()*0.9;
+    d1=isTrunk?7.5+seed*0.8:8.0+(1-order)*1.7+seed*1.25; // 大幅错峰：主干先、枝叶逐层、个体随机
+    dur1=1.25+seed*0.75;
+    d2=d1+dur1+radial*0.25+detail*0.2;               // 内→外，细节最后；中途停留短不堆积
+    dur2=1.3+seed*0.4;
+    a0=0;a1=0.5;a2=1;                                // 触水前零粒子；湖面阶段低亮不糊团
+    arc1Amt=0.5;arc2Amt=0.34;
+   }else if(transRegrow){ // 握拳重组动作：完整重组生长（松动→汇向轴心→主干先→枝叶逐层舒展→细节最后）
+    mx=TREE_X+gauss()*0.6;my=lerp(sy,ty,0.72)+gauss()*0.28;mz=gauss()*0.5;
+    if(isTrunk){mx=tx;my=ty;mz=tz;}                  // 主干直接就位
+    d1=0.95+(0.2+seed*0.55)+(isTrunk?-0.9:(1-order)*1.55)+seed*0.35;
+    dur1=1.7;
+    d2=d1+dur1+radial*0.3+detail*0.35;               // 内→外，细节最后；中途停留短不堆积
+    dur2=1.55;
+    arc1Amt=0.22;arc2Amt=0.13;
+   }else{ // 按钮/自动回树：不重播仪式、不完整重组，约2秒温和归位成稳定树
+    mx=lerp(sx,tx,0.55)+gauss()*0.32;my=lerp(sy,ty,0.55)+gauss()*0.27;mz=lerp(sz,tz,0.55)+gauss()*0.3;
+    if(isTrunk){mx=tx;my=ty;mz=tz;}
+    d1=0.02+seed*0.18+(isTrunk?0:(1-order)*0.22);    // 压缩延迟梯度，仅保留轻微层次
+    dur1=0.55;
+    d2=d1+dur1+radial*0.12+detail*0.15;
+    dur2=0.85;                                       // 最晚约2.0s 全部归位
+    arc1Amt=0.12;arc2Amt=0.08;
+   }
   }else if(type==='name'){
    if(group===0){
     /* 留守的 1/3：轻轻收拢成略小的树，持续供能 */
@@ -654,7 +699,7 @@ function setScene(type,opts={}){
        3.5–5s 沿弧线汇聚核心光球（dwell 缓动在弧线顶点=光球处短暂停留）；
        5–7s 三字依次笔画描绘（逐字错峰 + 字内左→右、上→下延迟）；
        7–8s 稳定，光带持续连接 + 点亮波（主循环负责）。 */
-    mx=TREE_X+rand(0.7,1.7);my=rand(-1.6,2.2);mz=gauss()*0.5;   // 藏于树右侧枝叶间
+    mx=TREE_X+rand(0.35,2.15);my=rand(-2.15,2.75);mz=gauss()*0.9;   // 藏于树右侧枝叶间
     d1=0.15+seed*0.35;dur1=1.25;                                 // 1.5s 前藏匿完毕
     const charIdx=Math.floor(order),within=order-charIdx;
     d2=3.45+charIdx*0.26+within*0.22+radial*0.24+seed*0.1;       // 逐字笔画序
@@ -676,27 +721,27 @@ function setScene(type,opts={}){
     lx=sx+dir*(0.1+fRadial*0.42);ly=sy+(fOrder>0.72?0.34:fRadial<0.12?0.22:0.1);lz=sz+gauss()*0.22;}
    else if(fGroup===1||fGroup===3){lx=sx+rand(0.12,0.4);ly=sy+rand(0.08,0.34);lz=sz+gauss()*0.2;}
    const flock=Math.random();                          // 漂浮分群
-   if(flock<0.42){mx=lx+gauss()*0.7;my=ly+rand(0.7,1.7);mz=lz+gauss()*0.6;}        // 上飘
-   else if(flock<0.78){mx=lx+rand(0.6,1.6)*(sx<0?1:0.4)+gauss()*0.4;my=ly+gauss()*0.6;mz=lz+gauss()*0.6;} // 侧滑向中心
-   else{mx=lx+gauss()*0.35;my=ly+gauss()*0.3;mz=lz+gauss()*0.35;}                  // 原地停留片刻
+   if(flock<0.42){mx=lx+gauss()*1.1;my=ly+rand(0.8,2.15);mz=lz+gauss()*1.0;}        // 上飘
+   else if(flock<0.78){mx=lx+rand(0.7,2.05)*(sx<0?1:0.4)+gauss()*0.68;my=ly+gauss()*0.92;mz=lz+gauss()*1.0;} // 侧滑向中心
+   else{mx=lx+gauss()*0.62;my=ly+gauss()*0.52;mz=lz+gauss()*0.62;}                  // 原地停留片刻
    // 先局部聚集形成空间分布，再融合成星云（非直接冲中心）
-   const clx=(seed<0.33?-1.9:(seed<0.66?0:1.9))+gauss()*0.5;
-   mx=lerp(mx,clx,0.28);my=lerp(my,0.5+gauss()*0.7,0.22);
+   const clx=(seed<0.33?-2.1:(seed<0.66?0:2.1))+gauss()*0.9;
+   mx=lerp(mx,clx,0.19);my=lerp(my,0.5+gauss()*1.05,0.17);
    d1=0.55+grad+seed*0.3;dur1=2.1;
-   d2=d1+dur1+0.35+seed*0.7+detail*0.4;
+   d2=d1+dur1+0.05+seed*0.35+detail*0.25;           // 漂浮后不久即融合，不在中途停顿堆积
    dur2=2.8;
    arc1Amt=0.2;arc2Amt=0.34;
   }else{ // wish
    /* 幕6 祝福：星云核心变亮（主循环）→ 粒子先向核心轻拢 →
       逐字错峰笔画书写「天天开心」→ 稳定流光。 */
    // 先引导光：粒子先抵达笔画附近形成淡轨迹，再填充成字
-   mx=lerp(sx,tx,0.78)+gauss()*0.34;
-   my=lerp(sy,ty,0.78)+gauss()*0.28;
-   mz=lerp(sz,tz,0.7)+gauss()*0.3;
+   mx=lerp(sx,tx,0.72)+gauss()*0.58;
+   my=lerp(sy,ty,0.72)+gauss()*0.48;
+   mz=lerp(sz,tz,0.66)+gauss()*0.55;
    a0=1;a1=0.32;a2=1;
    d1=0.35+seed*0.45;dur1=1.65;
    const charIdx=Math.floor(order),within=order-charIdx;
-   d2=2.05+charIdx*0.52+within*0.45+radial*0.38+seed*0.14;
+   d2=Math.max(2.05+charIdx*0.52+within*0.45+radial*0.38+seed*0.14,d1+dur1+0.05);
    dur2=2.15+detail*0.4;
    arc1Amt=0.18;arc2Amt=0.16;
   }
@@ -711,9 +756,9 @@ function setScene(type,opts={}){
   gentleArc(sx,sy,sz,mx,my,mz,arc1Amt,cur.arc1,j);
   if(type==='name'&&group===1){
    // 弧线顶点精确落在核心光球：e=0.5 时 p=(mid+target)/2+arc2=ORB（加少量散布成球体）
-   cur.arc2[j]  =ORB.x+gauss()*0.34-(mx+tx)/2;
-   cur.arc2[j+1]=ORB.y+gauss()*0.3-(my+ty)/2;
-   cur.arc2[j+2]=ORB.z+gauss()*0.3-(mz+tz)/2;
+   cur.arc2[j]  =ORB.x+gauss()*0.58-(mx+tx)/2;
+   cur.arc2[j+1]=ORB.y+gauss()*0.5-(my+ty)/2;
+   cur.arc2[j+2]=ORB.z+gauss()*0.5-(mz+tz)/2;
   }else{
    gentleArc(mx,my,mz,tx,ty,tz,arc2Amt,cur.arc2,j);
   }
@@ -726,14 +771,14 @@ function setScene(type,opts={}){
  pUniforms.uElapsed.value=0;
  if(!opening)pUniforms.uOpenVis.value=1;
 
- $('#caption').textContent=opening?'星光正在降临':CAPTIONS[type];
+ $('#caption').textContent=opening?'星光正在降临':(transRegrow?'星光重聚 · 圣诞树重生':CAPTIONS[type]);
  document.querySelectorAll('[data-scene]').forEach(b=>
   b.classList.toggle('active',b.dataset.scene===type));
 }
-function userGo(type){ // 用户主动操作：取消自动演示
+function userGo(type,opts){ // 用户主动操作：取消自动演示；opts.regrow 仅握拳手势传入
  userOperated=true;
  if(autoTimer){clearTimeout(autoTimer);autoTimer=null;}
- setScene(type);
+ setScene(type,opts||{});
 }
 
 /* ================================================================
@@ -930,7 +975,7 @@ const eGeo=new THREE.BufferGeometry();
    :(Math.random()<0.5?new THREE.Color().setHSL(0.55,0.15,rand(0.72,0.88))
                       :new THREE.Color().setHSL(rand(0.52,0.57),0.5,rand(0.58,0.78)));
   ec.set([c.r,c.g,c.b],i*3);
-  ez[i]=rand(0.26,0.82)*(gold?1.3:1);
+  ez[i]=rand(0.21,0.66)*(gold?1.25:1);
  }
  eGeo.setAttribute('position',new THREE.BufferAttribute(ep,3));
  eGeo.setAttribute('aColor',new THREE.BufferAttribute(ec,3));
@@ -994,7 +1039,7 @@ const orbCore=new THREE.Mesh(new THREE.SphereGeometry(0.09,18,14),
   blending:THREE.AdditiveBlending,depthWrite:false}));
 orbCore.position.copy(ORB);scene.add(orbCore);
 const cloudGlow=makeGlowSprite(4.6,0);cloudGlow.position.set(0,0.2,-0.4);scene.add(cloudGlow);
-let energyFade=0,energyGrow=0;
+let energyFade=0,energyGrow=0,orbShow=0;
 
 /* ================================================================
    环境：两层飘雪 / 环境星尘 / 流星 / 雾团（低档关闭部分）
@@ -1106,11 +1151,14 @@ function starKeyframes(elapsed,stable){
    const t=smooth(15.0,16.1,elapsed); // 星落树顶
    return{pos:new THREE.Vector3(TREE_X,lerp(5.15,STAR_TOP_Y,t),0.1),amt:1};
   }
-  // 重组（幕7）：星自高处缓缓出现，落回树顶
-  if(elapsed<1.2)return{pos:new THREE.Vector3(TREE_X,5.6,0.1),amt:smooth(0.2,1.2,elapsed)};
-  if(elapsed<6.2)return{pos:new THREE.Vector3(TREE_X,5.3+Math.sin(elapsed*0.7)*0.08,0.1),amt:1};
-  const t=smooth(6.2,7.6,elapsed);
-  return{pos:new THREE.Vector3(TREE_X,lerp(5.3,STAR_TOP_Y,t),0.1),amt:1};
+  if(transRegrow){ // 握拳完整重组：星自高处缓缓出现，悬停后落回树顶
+   if(elapsed<1.2)return{pos:new THREE.Vector3(TREE_X,5.6,0.1),amt:smooth(0.2,1.2,elapsed)};
+   if(elapsed<6.2)return{pos:new THREE.Vector3(TREE_X,5.3+Math.sin(elapsed*0.7)*0.08,0.1),amt:1};
+   const t=smooth(6.2,7.6,elapsed);
+   return{pos:new THREE.Vector3(TREE_X,lerp(5.3,STAR_TOP_Y,t),0.1),amt:1};
+  }
+  // 按钮/自动回树：星直接回树顶连接（主循环 lerp 温和滑入，不悬停不重演落顶）
+  return{pos:top,amt:1};
  }
  if(state==='name'){ // 星守在树顶，蓄能时呼吸增强
   const breathe=elapsed<1.5?Math.sin(elapsed*5.2)*0.07:Math.sin(elapsed*1.1)*0.035;
@@ -1172,7 +1220,7 @@ function phaseCaption(elapsed,stable){
   if(!stable)return'一笔一画 · 书写祝福';
   return'天天开心 · 愿祝福常伴';
  }
- if(state==='tree')return stable?'圣诞树 · 星光长明':'星光重聚 · 圣诞树重生';
+ if(state==='tree')return stable?'圣诞树 · 星光长明':(transRegrow?'星光重聚 · 圣诞树重生':'星光归位 · 圣诞树');
  return $('#caption').textContent;
 }
 
@@ -1217,7 +1265,7 @@ function tick(){
 
  // 转换锁：排队中的最新场景在当前幕结束后启动
  if(pendingScene&&now>=busyUntil){
-  const next=pendingScene;pendingScene=null;setScene(next);
+  const next=pendingScene,nextOpts=pendingOpts;pendingScene=null;pendingOpts=null;setScene(next,nextOpts||{});
  }
 
  pUniforms.uTime.value=t;
@@ -1253,8 +1301,10 @@ function tick(){
  let ignite=-1,igniteMode=0;
  if(state==='tree'&&transFrom==='idle'&&elapsed>15.3&&elapsed<16.4){
   ignite=(elapsed-15.3)/1.1;igniteMode=0;
- }else if(state==='tree'&&transFrom!=='idle'&&elapsed>6.9&&elapsed<8){
-  ignite=(elapsed-6.9)/1.1;igniteMode=0;
+ }else if(state==='tree'&&transRegrow&&elapsed>6.9&&elapsed<8){
+  ignite=(elapsed-6.9)/1.1;igniteMode=0; // 握拳重组完成时的全树点亮波
+ }else if(state==='tree'&&transFrom!=='idle'&&elapsed>1.55&&elapsed<2.2){
+  ignite=(elapsed-1.55)/0.65;igniteMode=0; // 快速归位末尾的柔和点亮波
  }else if(state==='name'&&elapsed>7&&elapsed<8.1){
   ignite=(elapsed-7)/1.1;igniteMode=1;
  }
@@ -1263,9 +1313,9 @@ function tick(){
 
  /* 星：走位 + 呼吸 + 缓慢自转 */
  const sk=starKeyframes(elapsed,stable);
- starAmt+=(sk.amt-starAmt)*Math.min(1,dt*2.2);
+ starAmt+=(sk.amt-starAmt)*(1-Math.exp(-dt*2.2));
  const starPos=starGroup.position;
- starPos.lerp(sk.pos,Math.min(1,dt*1.9));
+ starPos.lerp(sk.pos,1-Math.exp(-dt*1.9));
  const starBreath=1+0.05*Math.sin(t*1.6)+(state==='name'&&elapsed<1.5?0.09*Math.sin(t*5.2):0);
  starGroup.scale.setScalar(Math.max(0.001,starAmt*starBreath));
  starGroup.rotation.y=Math.sin(t*0.32)*0.42;         // 缓慢左右展示，不疾转
@@ -1319,10 +1369,10 @@ function tick(){
     let x=lerp(TREE_X+Math.cos(sd*6.283)*0.34,lakeMoteBase[j],fe)+sway;
     let y=lerp(LAKE_Y+0.45,lakeMoteBase[j+1],fe);
     let z=lerp(0.15+Math.sin(sd*6.283)*0.25,lakeMoteBase[j+2],fe);
-    const gather=smooth(8.4,10.4,elapsed);                        // 湖面汇集向树生成区
-    const rise=smooth(9.2,12.0,elapsed)*(0.3+sd*1.6);             // 被引导上升
-    const ang=sd*6.283+t*0.1*(0.5+sd);
-    const rr=0.25+sd*0.9;
+    const gather=smooth(8.6,11.0,elapsed)*0.62;                   // 只部分收拢，宽面分布不聚团
+    const rise=smooth(9.0,12.6,elapsed)*(0.2+sd*2.2);             // 上升高度/时机大幅错峰
+    const ang=sd*6.283+t*0.05*(0.5+sd);
+    const rr=0.7+sd*2.6;
     x=lerp(x,TREE_X+Math.cos(ang)*rr,gather);
     y=lerp(y,LAKE_Y+0.12+rise,gather)+Math.sin(t*1.3+sd*40)*0.02;
     z=lerp(z,0.2+Math.sin(ang)*rr*0.4,gather);
@@ -1385,10 +1435,11 @@ function tick(){
   else if(elapsed<7)orbK=1-0.72*smooth(5,7,elapsed);
   else orbK=0.28+0.05*Math.sin(t*1.8);
  }
- orbSprite.scale.setScalar(0.4+orbK*2.3);
- orbSprite.material.opacity=orbK*0.75;
- orbCore.scale.setScalar(0.4+orbK*1.5);
- orbCore.material.opacity=orbK*0.9;
+ orbShow+=(orbK-orbShow)*(1-Math.exp(-dt*2.2)); // 平滑趋近，离开名字幕柔和收起不瞬灭
+ orbSprite.scale.setScalar(0.4+orbShow*2.3);
+ orbSprite.material.opacity=orbShow*0.75;
+ orbCore.scale.setScalar(0.4+orbShow*1.5);
+ orbCore.material.opacity=orbShow*0.9;
  /* 星云核心辉光呼吸；祝福开场核心先变亮 */
  let cloudGlowK=0;
  if(state==='cloud')cloudGlowK=smooth(4.5,8,elapsed)*(0.34+0.07*Math.sin(t*0.45));
@@ -1524,7 +1575,7 @@ async function enableHands(){
   let candidate='',candidateSince=0,lastFireAt=0,firedGesture='';
   const palmHistory=[];   // {t,x} 滑动轨迹（地标坐标，镜像视角下向右 = x 减小）
   const GESTURE_NAMES={name:'向右滑动 → 名字',cloud:'五指张开 → 星云',
-   wish:'捏合 → 祝福',tree:'握拳 → 圣诞树'};
+   wish:'捏合 → 祝福',tree:'握拳 → 圣诞树重组'};
 
   function detect(){
    if(!handOn)return;
@@ -1574,7 +1625,7 @@ async function enableHands(){
     firedGesture=g;lastFireAt=now;
     palmHistory.length=0;
     status.textContent='手势：'+GESTURE_NAMES[g];
-    if(started)userGo(g);
+    if(started)userGo(g,g==='tree'?{regrow:true}:undefined); // 握拳=圣诞树重组动作，触发完整重组生长
    }
   }
   detect();
