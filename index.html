@@ -750,7 +750,8 @@ let transFrom='idle',transStart=0,transDur=0,busyUntil=0,pendingScene=null;
 let started=false,userOperated=false;
 let openingDone=false;                            // 开场仪式只播一次，之后回树只做温和快速归位
 let transRegrow=false,pendingOpts=null;           // 完整重组生长仅握拳手势触发；排队时保留该标记
-let swayAmt=0,nebRot=0,nebAmt=0,captureIgnoreSway=false;                 // 稳定期摆转 / 星云旋转（JS 镜像，供捕获位置）
+let swayAmt=0,nebRot=0,nebAmt=0,captureIgnoreSway=false;
+let transNameOffset=0,starStartPos=null,starStartAmt=0; // 星云回名字时先生成树再供能；星退场/入场从真实起点平滑插值                 // 稳定期摆转 / 星云旋转（JS 镜像，供捕获位置）
 
 // 捕获当前真实位置：与顶点着色器同一公式（含摆转与星云差速旋转），转换起点零跳变
 function capturePositions(now){
@@ -836,7 +837,9 @@ function setScene(type,opts={}){
  const from=state;
  transRegrow=type==='tree'&&!!opts.regrow&&!opening; // 完整重组仅握拳；按钮/自动回树走快速归位
  transFrom=from;state=type;
- transDur=opening?OPENING_DUR:(transRegrow?REGROW_DUR:DUR[type]+((type==='cloud'&&from==='name')?3.9:0)); // 名字→星云先融回树再散开
+ transNameOffset=(type==='name'&&(from==='cloud'||from==='wish'))?3.4:0; // 星云→名字：先自然生成圣诞树，再开始供能写名字
+ transDur=opening?OPENING_DUR:(transRegrow?REGROW_DUR:DUR[type]+((type==='cloud'&&from==='name')?3.9:0)+transNameOffset+((type==='tree'&&(from==='cloud'||from==='wish'))?3.2:0)); // 星云→树自然生成约5.4秒
+ if(typeof starGroup!=='undefined'){starStartPos=starGroup.position.clone();starStartAmt=starAmt;} // 星从当前真实位置/大小出发，退场入场不卡顿
  transStart=now;busyUntil=now+transDur*1000;
  director.enterScene(type,{regrow:transRegrow,opening},transDur,from);
 
@@ -890,6 +893,11 @@ function setScene(type,opts={}){
     d2=d1+dur1+radial*0.3+detail*0.35;               // 内→外，细节最后；中途停留短不堆积
     dur2=1.55;
     arc1Amt=0.22;arc2Amt=0.13;
+   }else if(from==='cloud'||from==='wish'){ // 星云→圣诞树自然生成：星尘先汇向树轴，主干自下而上，枝叶逐层舒展，细节最后
+    mx=lerp(sx,TREE_X+(tx-TREE_X)*0.35,0.55)+gauss()*0.3;my=lerp(sy,ty,0.5)+gauss()*0.25;mz=lerp(sz,tz,0.55)+gauss()*0.3;
+    if(isTrunk){const h=clamp(order/0.25,0,1);d1=0.25+h*1.45+seed*0.18;dur1=1.05;d2=d1+dur1;dur2=1.15;}
+    else{d1=0.75+(1-order)*1.05+seed*0.35;dur1=1.2;d2=d1+dur1+radial*0.4+detail*0.3;dur2=1.3;}
+    a0=0.9;a1=1;a2=1;arc1Amt=0.16;arc2Amt=0.1;
    }else{ // 按钮/自动回树：不重播仪式、不完整重组，约2秒温和归位成稳定树
     mx=lerp(sx,tx,0.55)+gauss()*0.32;my=lerp(sy,ty,0.55)+gauss()*0.27;mz=lerp(sz,tz,0.55)+gauss()*0.3;
     if(isTrunk){mx=tx;my=ty;mz=tz;}
@@ -903,9 +911,14 @@ function setScene(type,opts={}){
    if(group===0){
     /* 整棵树原样留守：同坐标/同大小/同结构，不收拢、不缩小、不抽粒子；
        只保留呼吸、极微摆转与能量发光，名字由独立能量粒子生成。 */
-    if(from==='tree'){sx=tx;sy=ty;sz=tz;}
-    mx=tx;my=ty;mz=tz;
-    d1=0;dur1=0.01;d2=0.01;dur2=0.01;arc1Amt=0;arc2Amt=0;
+    if(from==='tree'){sx=tx;sy=ty;sz=tz;mx=tx;my=ty;mz=tz;d1=0;dur1=0.01;d2=0.01;dur2=0.01;arc1Amt=0;arc2Amt=0;}
+    else{ // 星云→名字：圣诞树先自然生成（主干→枝叶→细节），生成后才向名字供能，绝不瞬间出现
+     const isTrunk=radial===0&&order<0.3;
+     mx=lerp(sx,TREE_X+(tx-TREE_X)*0.35,0.55)+gauss()*0.3;my=lerp(sy,ty,0.5)+gauss()*0.25;mz=lerp(sz,tz,0.55)+gauss()*0.3;
+     if(isTrunk){const h=clamp(order/0.25,0,1);d1=0.25+h*1.45+seed*0.18;dur1=1.05;d2=d1+dur1;dur2=1.15;}
+     else{d1=0.75+(1-order)*1.05+seed*0.35;dur1=1.2;d2=d1+dur1+radial*0.4+detail*0.3;dur2=1.3;}
+     a0=0.9;a1=1;a2=1;arc1Amt=0.16;arc2Amt=0.1;
+    }
    }else{
     /* 幕3 严格顺序：
        0–1.5s 蓄能：名字粒子被吸回树身藏匿（文字区保持空白）；
@@ -985,7 +998,7 @@ function setScene(type,opts={}){
  pUniforms.uElapsed.value=0;
  if(!opening)pUniforms.uOpenVis.value=1;
 
- $('#caption').textContent=opening?'星光正在降临':(transRegrow?'星光重聚 · 圣诞树重生':CAPTIONS[type]);
+ $('#caption').textContent=opening?'星光正在降临':(transRegrow?'星光重聚 · 圣诞树重生':(((type==='tree'||type==='name')&&(from==='cloud'||from==='wish'))?'星尘汇聚 · 圣诞树自然生成':CAPTIONS[type]));
  document.querySelectorAll('[data-scene]').forEach(b=>
   b.classList.toggle('active',b.dataset.scene===type));
 }
@@ -1514,11 +1527,18 @@ function starKeyframes(elapsed,stable){
   const breathe=elapsed<1.5?Math.sin(elapsed*5.2)*0.07:Math.sin(elapsed*1.1)*0.035;
   return{pos:new THREE.Vector3(TREE_X,STAR_TOP_Y+breathe,0.1),amt:1};
  }
- if(state==='cloud'){ // 星自然消失：先守树顶等名字融回，再缓升向星云中心、缩小淡入星光
+ if(state==='cloud'){ // 星自然退场：从真实起点以 smootherstep 一气呵成滑向星云中心并缩小淡入，无滞后追赶的卡顿
   const base=transFrom==='name'?3.9:0.4;
-  if(elapsed<base)return{pos:new THREE.Vector3(TREE_X,STAR_TOP_Y,0.1),amt:1};
-  const t=smooth(base,base+3.6,elapsed);
-  return{pos:new THREE.Vector3(lerp(TREE_X,-0.4,t),STAR_TOP_Y+Math.sin(t*Math.PI)*0.55+t*0.7,0.1),amt:1-t*t*(3-2*t)};
+  const sp=starStartPos||new THREE.Vector3(TREE_X,STAR_TOP_Y,0.1),sa=starStartAmt||1;
+  if(elapsed<base)return{pos:sp.clone(),amt:sa,direct:true};
+  const u=clamp((elapsed-base)/4.2,0,1),t=u*u*u*(u*(u*6-15)+10); // smootherstep：起步与收尾都极柔
+  return{pos:new THREE.Vector3(lerp(sp.x,0,t),lerp(sp.y,0.35,t)+Math.sin(t*Math.PI)*0.4,lerp(sp.z,0.1,t)),amt:sa*(1-t),direct:true};
+ }
+ if((state==='tree'||state==='name')&&(transFrom==='cloud'||transFrom==='wish')&&!transRegrow){
+  // 星云→树/名字：星从星云中心光点缓缓长大升起，树生成后最后落回树顶连接
+  const sp=starStartPos||new THREE.Vector3(0,0.35,0.1),sa=starStartAmt||0;
+  const u=clamp((elapsed-1.1)/3.9,0,1),t=u*u*u*(u*(u*6-15)+10);
+  return{pos:new THREE.Vector3(lerp(sp.x,TREE_X,t),lerp(sp.y,STAR_TOP_Y,t)+Math.sin(t*Math.PI)*0.45,lerp(sp.z,0.1,t)),amt:lerp(sa,1,t),direct:true};
  }
  // wish：星不在场，只剩祝福流光
  return{pos:new THREE.Vector3(-1.2,3.4,0.1),amt:0};
@@ -1534,8 +1554,8 @@ function cameraTarget(elapsed,stable){
    return{pos:new THREE.Vector3(TREE_X+0.45,1.0,bz-0.8),look:new THREE.Vector3(TREE_X,0.1,0)};
   return{pos:new THREE.Vector3(TREE_X+0.4,0.95,bz-1.7),look:new THREE.Vector3(TREE_X,0.05,0)}; // 稳定：树正居中
  }
- if(state==='name'){ // 自树居中缓慢横移拉开，左树右名对称同框
-  const t=smooth(1.2,5.5,elapsed);
+ if(state==='name'){ // 自树居中缓慢横移拉开，左树右名对称同框（星云回名字时等树生成后再横移）
+  const t=smooth(transNameOffset+1.2,transNameOffset+5.5,elapsed);
   return{pos:new THREE.Vector3(lerp(TREE_X+0.4,0.1,t),0.95,lerp(bz-1.7,bz-0.2,t)),
          look:new THREE.Vector3(lerp(TREE_X,-0.05,t),0.05,0)};
  }
@@ -1661,12 +1681,12 @@ function tick(){
  /* 场景亮度权重（平滑趋近） */
  const lerpU=(u,target,k=1.6)=>{u.value+=(target-u.value)*Math.min(1,dt*k);};
  lerpU(pUniforms.uTreeAmt,(state==='tree'||state==='name')?1:0);
- lerpU(pUniforms.uNameAmt,state==='name'&&elapsed>6.4?1:0);
+ lerpU(pUniforms.uNameAmt,state==='name'&&elapsed>transNameOffset+6.4?1:0);
  lerpU(pUniforms.uCloudAmt,state==='cloud'?1:0);
 
  /* 蓄能脉动窗口 */
  let charge=0;
- if(state==='name'&&elapsed<1.6)charge=Math.sin(Math.PI*clamp(elapsed/1.6,0,1));
+ if(state==='name'&&elapsed>transNameOffset&&elapsed<transNameOffset+1.6)charge=Math.sin(Math.PI*clamp((elapsed-transNameOffset)/1.6,0,1));
  else if(state==='cloud'){const cb=transFrom==='name'?3.9:0;if(elapsed>cb&&elapsed<cb+1.1)charge=Math.sin(Math.PI*clamp((elapsed-cb)/1.1,0,1))*0.8;}
  else if(state==='wish'&&elapsed<0.9)charge=Math.sin(Math.PI*clamp(elapsed/0.9,0,1))*0.7;
  else if(state==='tree'&&transFrom!=='idle'&&elapsed<1.1)charge=Math.sin(Math.PI*clamp(elapsed/1.1,0,1))*0.6;
@@ -1680,17 +1700,17 @@ function tick(){
   ignite=(elapsed-6.9)/1.1;igniteMode=0; // 握拳重组完成时的全树点亮波
  }else if(state==='tree'&&transFrom!=='idle'&&elapsed>1.55&&elapsed<2.2){
   ignite=(elapsed-1.55)/0.65;igniteMode=0; // 快速归位末尾的柔和点亮波
- }else if(state==='name'&&elapsed>7&&elapsed<8.1){
-  ignite=(elapsed-7)/1.1;igniteMode=1;
+ }else if(state==='name'&&elapsed>transNameOffset+7&&elapsed<transNameOffset+8.1){
+  ignite=(elapsed-transNameOffset-7)/1.1;igniteMode=1;
  }
  pUniforms.uIgnite.value=ignite;
  pUniforms.uIgniteMode.value=igniteMode;
 
  /* 星：走位 + 呼吸 + 缓慢自转 */
  const sk=starKeyframes(elapsed,stable);
- starAmt+=(sk.amt-starAmt)*(1-Math.exp(-dt*2.2));
  const starPos=starGroup.position;
- starPos.lerp(sk.pos,1-Math.exp(-dt*1.9));
+ if(sk.direct){starAmt=sk.amt;starPos.copy(sk.pos);} // 退场/入场确定性平滑插值，不卡一下
+ else{starAmt+=(sk.amt-starAmt)*(1-Math.exp(-dt*2.2));starPos.lerp(sk.pos,1-Math.exp(-dt*1.9));}
  const starBreath=1+0.05*Math.sin(t*1.6)+(state==='name'&&elapsed<1.5?0.09*Math.sin(t*5.2):0);
  starGroup.scale.setScalar(Math.max(0.001,starAmt*starBreath));
  const descentK=(state==='tree'&&transFrom==='idle')?clamp(1-elapsed/7.8,0,1):0; // 降临姿态幅度，随触水洒落衰减
@@ -1781,9 +1801,9 @@ function tick(){
 
  /* 能量光带：名字场景 1.5–3.5s 生长，之后持续循环；离开时柔和收起 */
  const returning=(state==='tree'||state==='cloud')&&transFrom==='name'&&!transRegrow; // 切回树或去星云，都先融回圣诞树
- const energyTarget=((state==='name'&&elapsed>1.45)||(returning&&elapsed<3.4))?1:0;
+ const energyTarget=((state==='name'&&elapsed>transNameOffset+1.45)||(returning&&elapsed<3.4))?1:0;
  energyFade+=(energyTarget-energyFade)*Math.min(1,dt*(energyTarget?1.4:1.1));
- if(state==='name')energyGrow=smooth(1.5,3.5,elapsed);
+ if(state==='name')energyGrow=smooth(transNameOffset+1.5,transNameOffset+3.5,elapsed);
  else if(returning)energyGrow=1-smooth(0.35,3.3,elapsed); // 光丝随粒子一起收回树身
  else if(energyFade<0.02)energyGrow=0;
  for(const m of ribbonMats){
@@ -1796,13 +1816,13 @@ function tick(){
  nameFade+=(((state==='name'||(returning&&elapsed<3.9))?1:0)-nameFade)*Math.min(1,dt*1.6);
  nameUniforms.uTime.value=t;
  nameUniforms.uReturnT.value=returning?elapsed:-1;
- nameUniforms.uNameT.value=state==='name'?elapsed:99;
+ nameUniforms.uNameT.value=state==='name'?elapsed-transNameOffset:99; // 星云回名字时等树生成后再供能
  nameUniforms.uNameFade.value=nameFade;
  /* 核心光球：3.5–5s 汇聚变亮，5–7s 随描绘收小，稳定后留一颗柔光 */
  let orbK=0;
- if(state==='name'){
-  if(elapsed<3.2)orbK=smooth(2.2,3.2,elapsed)*0.3;
-  else if(elapsed<6.2)orbK=0.3-0.14*smooth(3.2,6.2,elapsed); // 只作柔和引导，不让粒子停留成团
+ if(state==='name'){const ne=elapsed-transNameOffset;
+  if(ne<3.2)orbK=smooth(2.2,3.2,ne)*0.3;
+  else if(ne<6.2)orbK=0.3-0.14*smooth(3.2,6.2,ne); // 只作柔和引导，不让粒子停留成团
   else orbK=0.16+0.03*Math.sin(t*1.8);
  }
  orbShow+=(orbK-orbShow)*(1-Math.exp(-dt*2.2)); // 平滑趋近，离开名字幕柔和收起不瞬灭
