@@ -517,7 +517,7 @@ const pMat=new THREE.ShaderMaterial({
   }
   float settled=step(0.999,t2);
   // 稳定期极轻的呼吸漂浮（文字组更克制，保证笔画清晰）
-  float idleAmp=0.008; // 树组锁定：呼吸极微，不改变轮廓
+  float idleAmp=0.008*(1.0-uAwaken); // 第二板块交接：树粒子位置冻结，只亮不移
   if(aGroup>0.5&&aGroup<1.5)idleAmp=0.009;
   if(aGroup>1.5&&aGroup<2.5)idleAmp=0.032;
   if(aGroup>2.5)idleAmp=0.009;
@@ -699,8 +699,8 @@ class FrostlightDirector{
     if(elapsed<5.2)return S.FIRST_RIPPLE;
     if(elapsed<6.4)return S.SECOND_RIPPLE;
     if(elapsed<7.8)return S.STAR_DUST_RELEASE;
-    if(!stable)return S.TREE_GROWTH;
-    return S.TREE_IDLE;
+    if(elapsed<13.1)return S.TREE_GROWTH;
+    return S.TREE_IDLE; // 13.1s 起同一棵树无缝进入第二板块，不换幕不重组
    }
    if(this.regrow)return stable?S.TREE_IDLE:S.TREE_REBIRTH;
    return stable?S.TREE_IDLE:S.TREE_GROWTH;
@@ -781,7 +781,7 @@ function capturePositions(now){
    const t2v=clamp((elapsed-d2)/Math.max(dur2,0.001),0,1);
    const settled=t2v>=0.999?1:0;
    const g=cur.group[i];
-   const idleAmp=g<0.5?0.008:((g>1.5&&g<2.5)?0.032:0.009); // 镜像 shader：树锁定极微呼吸
+   const idleAmp=g<0.5?0.008*(1-awakenAmt):((g>1.5&&g<2.5)?0.032:0.009); // 镜像 shader：觉醒后树位置冻结
    x+=Math.sin(tt*0.5+sd*43)*idleAmp*settled;
    y+=Math.cos(tt*0.42+sd*61)*idleAmp*0.8*settled;
    const transit=(1-settled)*(elapsed>=d1?1:0);
@@ -958,7 +958,7 @@ function setScene(type,opts={}){
   cur.target[j]=tx;cur.target[j+1]=ty;cur.target[j+2]=tz;
   cur.timing.set([d1,dur1,d2,dur2],i*4);
   cur.alpha.set([a0,a1,a2],i*3);
-  cur.misc.set([(Math.random()<0.3?rand(0.008,0.035):0),dwell],i*2); // 约三成粒子轻微过冲
+  cur.misc.set([((type==='tree'&&opening)?0:(Math.random()<0.3?rand(0.008,0.035):0)),dwell],i*2); // 开场树无过冲回弹，成形即锁定交接
   cur.group[i]=group;
   gentleArc(sx,sy,sz,mx,my,mz,arc1Amt,cur.arc1,j);
   if(type==='name'&&group===1){
@@ -1485,8 +1485,8 @@ function phaseCaption(elapsed,stable){
   if(elapsed<5.2)return'星再次轻触湖面';
   if(elapsed<5.9)return'第二圈涟漪 · 唤醒冰湖';
   if(elapsed<7.8)return'星尘洒落湖面';
-  if(elapsed<13.0)return'圣诞树正在生长';
-  if(!stable)return'星落树顶 · 全树点亮';
+  if(elapsed<13.1)return'圣诞树正在生长';
+  if(!stable)return'星落树顶 · 能量觉醒';
   return'圣诞树 · 能量觉醒';
  }
  if(state==='name'){
@@ -1558,8 +1558,10 @@ function tick(){
 
  pUniforms.uTime.value=t;
  pUniforms.uElapsed.value=started?elapsed:99;
- /* 第二板块能量觉醒：树稳定后特效层渐入，衔接名字幕柔和衰减，不跳变 */
- const awakenTarget=(stable&&state==='tree')?1:0;
+ /* 第一→第二板块无缝交接：不调用 setScene、不重新捕获/分配树粒子；
+    星落顶连接的最后约1.5秒特效层已重叠渐入，同一棵树原地锁定进入觉醒。 */
+ const openingHandoff=state==='tree'&&transFrom==='idle'&&elapsed>=13.1;
+ const awakenTarget=(state==='tree'&&(stable||openingHandoff))?1:0;
  awakenAmt+=(awakenTarget-awakenAmt)*Math.min(1,dt*(awakenTarget?0.3:1.0)); // 约5秒分阶段觉醒后进入稳定循环
  if(awakenAmt<0.001)awakenAmt=awakenTarget?awakenAmt:0;
  pUniforms.uAwaken.value=awakenAmt;
@@ -1572,9 +1574,9 @@ function tick(){
  }
 
  /* 稳定期自主运动：树摆转 / 星云差速旋转与呼吸（转换时已在 setScene 归零） */
- if(stable&&state==='tree'&&!REDUCED)swayAmt=Math.min(1,swayAmt+dt/3);
- else if(state==='name')swayAmt=Math.max(0,swayAmt-dt/2.2); // 供能时摆转渐停，连接连贯
- else if(state!=='tree')swayAmt=0;
+ if(state==='tree')swayAmt=Math.max(0,swayAmt-dt/1.5); // 第二板块树坐标锁定：不摆转、不旋转、不重组
+ else if(state==='name')swayAmt=Math.max(0,swayAmt-dt/2.2);
+ else swayAmt=0;
  pUniforms.uSway.value=swayAmt;
  if(stable&&state==='cloud'){
   nebAmt=Math.min(1,nebAmt+dt/2.5);
