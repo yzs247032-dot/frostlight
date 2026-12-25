@@ -147,7 +147,7 @@ const mat=new THREE.ShaderMaterial({
   float treeMask=(1.0-smoothstep(-1.7,-1.0,p.x))*uTree;
   // 约14%粒子绕树轴缓慢螺旋（星尘环绕，不散架）
   float orbit=step(.86,aSeed)*treeMask;
-  float ang=uTime*.06*(.5+aSeed)*orbit;
+  float ang=uTime*.008*(.5+aSeed)*orbit;
   vec2 rel=vec2(p.x+3.45,p.z/.62); float ca=cos(ang),sa=sin(ang);
   rel=mat2(ca,-sa,sa,ca)*rel; p.x=-3.45+rel.x; p.z=rel.y*.62;
   float tw=.82+.18*sin(uTime*(.55+aSeed*.65)+aSeed*43.0);
@@ -474,7 +474,7 @@ const nearSnow=dustPoints(150,()=>[rand(-12,12),rand(-6,10),rand(2,7)],
 const riseDust=dustPoints(150,()=>[0,0,0],
 `attribute float aSeed;attribute float aSize;varying float vA;varying vec3 vC;uniform float uTime;uniform float uPixelRatio;uniform float uFade;
  void main(){float t=fract(aSeed+uTime*.055*(.7+aSeed*.6));
- float y=-3.55+t*7.3;float rad=(1.0-t)*2.3+.25;float ang=aSeed*40.0+t*9.0+uTime*.12;
+ float y=-3.55+t*7.3;float rad=(1.0-t)*2.3+.25;float ang=aSeed*40.0+t*2.2+uTime*.015;
  vec3 p=vec3(-3.45+cos(ang)*rad*.82,y,sin(ang)*rad*.5);
  vC=mix(vec3(.7,.9,1.0),vec3(1.0,.89,.66),step(.88,aSeed));
  vA=sin(3.14159*t)*(.35+.3*sin(uTime*1.1+aSeed*50.0))*uFade;
@@ -492,7 +492,7 @@ const meteors=[];
 const cloudGroup=new THREE.Group();cloudGroup.position.set(0,.2,-.6);scene.add(cloudGroup);
 for(let k=0;k<3;k++){const arc2=new THREE.Mesh(new THREE.TorusGeometry(3.4+k*.75,.011,6,90,2.1),
  new THREE.MeshBasicMaterial({color:k===1?0xf2ddae:0x9fd8ff,transparent:true,opacity:.15,blending:THREE.AdditiveBlending,depthWrite:false}));
- arc2.rotation.set(.5+k*.35,k*.8,k*2.1);arc2.userData.sp=.014+k*.007;cloudGroup.add(arc2);}
+ arc2.rotation.set(.5+k*.35,k*.8,k*2.1);arc2.userData.sp=.002+k*.001;cloudGroup.add(arc2);}
 cloudGroup.visible=false;
 
 // 装饰性圣诞星（星云阶段隐藏）
@@ -562,7 +562,7 @@ function animate(){
   let tx=target[j],ty=target[j+1],tz=target[j+2]+Math.sin(elapsed*1.2+phase[i]+2)*jitter*(state==='cloud'?1+Math.min(1.6,Math.hypot(tx,ty-.2)*.35):1);
   if(state==='cloud'){ // 差速旋转：内快外慢，目标点绕星云中心转动
    const rr=Math.hypot(tx/1.18,(ty-.2)/.5);
-   cloudSpin[i]+=dt*.136/(1+rr*.85);
+   cloudSpin[i]+=dt*.018/(1+rr*.85);
    const ca=Math.cos(cloudSpin[i]),sa=Math.sin(cloudSpin[i]),dx=tx,dy=ty-.2;
    tx=dx*ca-dy*sa*2.36;ty=.2+(dx*sa*.42+dy*ca);
   }
@@ -599,7 +599,7 @@ function animate(){
   vel[j+2]+=(tz-pos[j+2])*force+Math.sin(elapsed*.59+phase[i]*4.7)*nAmp*.7;
   if(state==='cloud'){ // 轻柔切向流动，汇聚成宁静星云（非高速旋涡）
    const rx=pos[j],ry=pos[j+1]-.2,rl=Math.max(.4,Math.hypot(rx,ry));
-   vel[j]+=(-ry/rl)*.00105*(1-prog);vel[j+1]+=(rx/rl)*.00105*(1-prog);
+   vel[j]+=(-ry/rl)*.0015*(1-prog);vel[j+1]+=(rx/rl)*.0015*(1-prog);
   }
   vel[j]*=damp;vel[j+1]*=damp;vel[j+2]*=damp;
   pos[j]+=vel[j];pos[j+1]+=vel[j+1];pos[j+2]+=vel[j+2];
@@ -638,8 +638,8 @@ function animate(){
   else if(transType==='cloud'&&tS<1.2){starScale*=1+Math.sin(tS*6)*.08*(1-tS/1.2)+tS/1.2*.12;} // 星渐亮后温柔散开
   else starDust.material.opacity=.75;
   starGroup.position.set(-3.45,starY,.1);starGlow.position.copy(starGroup.position);
-  starGroup.scale.setScalar(starScale);starOuter.rotation.z=elapsed*.03;
-  starRing.rotation.z=-elapsed*.022;starRing.scale.setScalar(ringBoost);
+  starGroup.scale.setScalar(starScale);starOuter.rotation.z=elapsed*.006;
+  starRing.rotation.z=-elapsed*.004;starRing.scale.setScalar(ringBoost);
   starHalo.material.opacity=.54+Math.sin(elapsed*.9)*.12+(transType==='tree'&&tS<.8?.18:0);
  }
  // 汇聚点：名字场景持续呼吸，能量先汇聚再沿笔画扩散
@@ -653,8 +653,8 @@ function animate(){
    if(ph<1){mt.position.set(mt.userData.x0-ph*7,mt.userData.y0-ph*3.1,-9);mt.material.opacity=Math.sin(Math.PI*ph)*.75;}
    else{mt.material.opacity=0;if(ph>3){mt.userData.x0=rand(-4,9);mt.userData.y0=rand(5.5,8.5);}}}
   cloudGroup.visible=mat.uniforms.uCloud.value>.03;
-  if(cloudGroup.visible){cloudGroup.rotation.z=elapsed*.014;for(const a2 of cloudGroup.children){a2.rotation.z+=dt*a2.userData.sp;a2.material.opacity=.15*mat.uniforms.uCloud.value;}}
-  starDust.rotation.z=elapsed*.09;}
+  if(cloudGroup.visible){cloudGroup.rotation.z=elapsed*.002;for(const a2 of cloudGroup.children){a2.rotation.z+=dt*a2.userData.sp;a2.material.opacity=.15*mat.uniforms.uCloud.value;}}
+  starDust.rotation.z=elapsed*.012;}
  camera.position.x=Math.sin(elapsed*.045)*.24;camera.position.y=1.65+Math.sin(elapsed*.07)*.09;camera.position.z=17+Math.sin(elapsed*.05)*.55;camera.lookAt(0,0,0); // 缓慢推进+轻微横移
  bgPX+=(bgTX-bgPX)*.04;bgPY+=(bgTY-bgPY)*.04;
  document.documentElement.style.setProperty('--px',bgPX.toFixed(3));
