@@ -166,6 +166,17 @@ function easeJS(t,seg,dwell){
  return e;
 }
 
+/* 统一缓动集：星降临/涟漪/湖面星尘/镜头等 JS 动画共用，
+   不同对象选用不同曲线（星减速、涟漪快扩衰减、光丝先加速后减速）。 */
+const Easing={
+ linear:t=>clamp(t,0,1),
+ smooth:t=>{t=clamp(t,0,1);return t*t*(3-2*t);},
+ smoother:t=>{t=clamp(t,0,1);return t*t*t*(t*(6*t-15)+10);},
+ easeInOut:t=>{t=clamp(t,0,1);return t<0.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;},
+ easeOut:t=>{t=clamp(t,0,1);return 1-Math.pow(1-t,3);},
+ easeIn:t=>{t=clamp(t,0,1);return t*t*t;},
+};
+
 /* ---------- 性能分级 ---------- */
 const CORES=navigator.hardwareConcurrency||4;
 const MOBILE=innerWidth<700||matchMedia('(pointer:coarse)').matches;
@@ -539,7 +550,7 @@ const OPENING_DUR=16.4;                          // 开场仪式时长
 const REGROW_DUR=8;                              // 握拳触发的完整重组生长时长                          // 开场：星独自降临→双触水涟漪→洒星尘→树生长
 let state='idle';                                // idle / tree / name / cloud / wish
 let transFrom='idle',transStart=0,transDur=0,busyUntil=0,pendingScene=null;
-let started=false,userOperated=false,autoTimer=null;
+let started=false,userOperated=false;
 let openingDone=false;                            // 开场仪式只播一次，之后回树只做温和快速归位
 let transRegrow=false,pendingOpts=null;           // 完整重组生长仅握拳手势触发；排队时保留该标记
 let swayAmt=0,nebRot=0,nebAmt=0,captureIgnoreSway=false;                 // 稳定期摆转 / 星云旋转（JS 镜像，供捕获位置）
@@ -623,10 +634,112 @@ const CAPTIONS={
  wish:'天天开心 · 愿祝福常伴',
 };
 
+
+/* ================================================================
+   统一动画导演系统（状态机）
+   六大板块（树/名字/解体星云/祝福/重组）与开场子阶段全部映射到
+   FROSTLIGHT_STATES；单 RAF 主循环每帧调用 director.update() 推进
+   状态/进度/排队/自动演示。粒子形态转换仍走 setScene 的连续插值
+   （捕获真实位置→中途点→目标，旧新形态时间重叠，无 visible 硬切）。
+   祝福后不自动重组：完整重组（tree_rebirth）仅握拳手势触发，
+   按钮回树为温和快速归位；开场仪式只播一次。
+   ================================================================ */
+const FROSTLIGHT_STATES={
+ INTRO:'intro',STAR_DESCENT:'star_descent',FIRST_RIPPLE:'first_ripple',
+ SECOND_RIPPLE:'second_ripple',STAR_DUST_RELEASE:'star_dust_release',
+ TREE_GROWTH:'tree_growth',TREE_IDLE:'tree_idle',
+ ENERGY_TRANSFER:'energy_transfer',NAME_REVEAL:'name_reveal',NAME_IDLE:'name_idle',
+ DISSOLUTION:'dissolution',NEBULA_FORMATION:'nebula_formation',NEBULA_IDLE:'nebula_idle',
+ WISH_FORMATION:'wish_formation',WISH_IDLE:'wish_idle',TREE_REBIRTH:'tree_rebirth',
+};
+/* 粒子分层：主粒子按 aGroup 标记角色（0树/1名字笔画/2星云/3祝福笔画），
+   树内再以 order/radial 区分主干/枝叶/装饰；环境雪、湖面星尘、能量光丝、
+   星周星尘为独立系统，环境雪永不参与魔法生成/解体，湖面星尘只在
+   第二次涟漪后洒落。渲染不拆分，角色由属性与时序体现。 */
+const PARTICLE_GROUPS={
+ environmentSnow:'snowFar/snowNear（独立，始终存在）',
+ magicDust:'lakeMotes（第二次涟漪后才洒落）',
+ treeTrunk:'aGroup=0 且 radial=0,order<0.3',
+ treeBranches:'aGroup=0 枝叶层',
+ treeDecorations:'aGroup=0 大光点/枝端冰晶（最后补全）',
+ energyStreams:'ribbonMats+流动粒子+电弧（名字幕）',
+ nameStrokes:'aGroup=1（李雨锌笔画序）',
+ nebulaCore:'aGroup=2 核心层',nebulaFlow:'aGroup=2 螺旋臂',nebulaDust:'aGroup=2 外围晕',
+ wishStrokes:'aGroup=3（天天开心笔画序）',
+ starParticles:'starGroup 环绕星尘（洒落前隐藏）',
+};
+class FrostlightDirector{
+ constructor(){
+  this.state=FROSTLIGHT_STATES.INTRO;this.previousState=null;
+  this.scene='idle';this.fromScene='idle';this.regrow=false;this.opening=false;
+  this.stateStartTime=performance.now();this.elapsed=0;this.progress=0;
+  this.transitioning=false;this.transitionDuration=0;this.paused=false;this.pauseAt=0;
+  this.sequenceToken=0;this.pending=null;this.autoAt=0;this.autoScene=null;this.caption='';
+ }
+ /* 进入一个板块：防重复由 setScene 前置判断，本处记录状态与时序 */
+ enterScene(type,opts,duration,from){
+  this.previousState=this.state;this.fromScene=from;this.scene=type;
+  this.regrow=!!opts.regrow;this.opening=!!opts.opening;
+  this.stateStartTime=performance.now();this.elapsed=0;this.progress=0;
+  this.transitioning=true;this.transitionDuration=duration;this.sequenceToken++;
+  this.pending=null;this.state=this.derive(0,false);
+ }
+ queue(type,opts){this.pending={type,opts};}        // 转换中只排队最新触发
+ scheduleAuto(type,delaySec){this.autoScene=type;this.autoAt=performance.now()+delaySec*1000;}
+ cancelAuto(){this.autoAt=0;this.autoScene=null;}
+ pause(){if(this.paused)return;this.paused=true;this.pauseAt=performance.now();}
+ resume(){ // 恢复时平移幕时间轴，暂停期间不跳帧
+  if(!this.paused)return;this.paused=false;
+  const shift=performance.now()-this.pauseAt;
+  transStart+=shift;busyUntil+=shift;if(this.autoAt)this.autoAt+=shift;
+ }
+ go(type,opts){if(started)userGo(type,opts||{});}   // 手动跳转测试入口
+ /* 由板块+幕内时间推导细粒度状态（与阶段文案同一时间轴） */
+ derive(elapsed,stable){
+  const S=FROSTLIGHT_STATES;
+  if(this.scene==='idle')return S.INTRO;
+  if(this.scene==='tree'){
+   if(this.opening&&this.fromScene==='idle'){
+    if(elapsed<3.2)return S.STAR_DESCENT;
+    if(elapsed<5.2)return S.FIRST_RIPPLE;
+    if(elapsed<6.4)return S.SECOND_RIPPLE;
+    if(elapsed<8.6)return S.STAR_DUST_RELEASE;
+    if(!stable)return S.TREE_GROWTH;
+    return S.TREE_IDLE;
+   }
+   if(this.regrow)return stable?S.TREE_IDLE:S.TREE_REBIRTH;
+   return stable?S.TREE_IDLE:S.TREE_GROWTH;
+  }
+  if(this.scene==='name'){
+   if(elapsed<3.5)return S.ENERGY_TRANSFER;
+   return stable?S.NAME_IDLE:S.NAME_REVEAL;
+  }
+  if(this.scene==='cloud'){
+   if(elapsed<2.6)return S.DISSOLUTION;
+   return stable?S.NEBULA_IDLE:S.NEBULA_FORMATION;
+  }
+  if(this.scene==='wish')return stable?S.WISH_IDLE:S.WISH_FORMATION;
+  return this.state;
+ }
+ update(elapsed,stable){
+  if(this.paused)return;
+  this.elapsed=elapsed;
+  this.progress=this.transitionDuration>0?clamp(elapsed/this.transitionDuration,0,1):1;
+  this.transitioning=!stable;
+  const next=this.derive(elapsed,stable);
+  if(next!==this.state){this.previousState=this.state;this.state=next;this.sequenceToken++;}
+  if(this.autoAt&&performance.now()>=this.autoAt&&!userOperated){
+   const type=this.autoScene;this.cancelAuto();setScene(type);
+  }
+ }
+}
+const director=new FrostlightDirector();
+window.__frostlightDirector=director; // 手动测试：__frostlightDirector.go('cloud') / .pause() / .resume()
+
 function setScene(type,opts={}){
  if(!TARGETS[type])return;
  const now=performance.now();
- if(now<busyUntil&&type!==state){pendingScene=type;pendingOpts=opts;return;} // 转换锁：只排队最新（含握拳重组标记）
+ if(now<busyUntil&&type!==state){pendingScene=type;pendingOpts=opts;director.queue(type,opts);return;} // 转换锁：只排队最新（含握拳重组标记）
  if(type===state&&now<busyUntil){pendingScene=null;pendingOpts=null;return;} // 点回当前幕=取消排队
  if(type===state&&!opts.regrow&&!opts.opening)return; // 已在该幕不重演转换（握拳重组除外）
  pendingScene=null;pendingOpts=null;
@@ -637,6 +750,7 @@ function setScene(type,opts={}){
  transFrom=from;state=type;
  transDur=opening?OPENING_DUR:(transRegrow?REGROW_DUR:DUR[type]);
  transStart=now;busyUntil=now+transDur*1000;
+ director.enterScene(type,{regrow:transRegrow,opening},transDur,from);
 
  captureIgnoreSway=(type==='name'); // 名字幕：起点取未摆转位置，摆转在幕内渐停回正面
  const startPos=capturePositions(now);
@@ -777,7 +891,7 @@ function setScene(type,opts={}){
 }
 function userGo(type,opts){ // 用户主动操作：取消自动演示；opts.regrow 仅握拳手势传入
  userOperated=true;
- if(autoTimer){clearTimeout(autoTimer);autoTimer=null;}
+ director.cancelAuto();
  setScene(type,opts||{});
 }
 
@@ -1127,7 +1241,7 @@ function starKeyframes(elapsed,stable){
   if(transFrom==='idle'){ // 开场：星独自降临→双触水→洒星尘→升顶（触水前零生成粒子）
    const TOUCH=LAKE_Y+0.55;
    if(elapsed<3.2){ // 纯净冬夜，星独自缓降（有重量感的减速）
-    const t=smooth(0,3.2,elapsed);
+    const t=Easing.smoother(elapsed/3.2); // 星降临：平滑减速、有重量感
     return{pos:new THREE.Vector3(lerp(0.6,TREE_X,t),lerp(6.8,TOUCH,t),lerp(-2.2,0.15,t)),amt:0.35+0.65*t};
    }
    if(elapsed<4.4){ // 第一次触水后上浮停顿约1s
@@ -1231,7 +1345,7 @@ $('#start').addEventListener('click',()=>{
  rippleFired1=rippleFired2=rippleEcho1=rippleEcho2=false;
  setScene('tree',{opening:true});
  // 树生成后约 16 秒自动切到名字（用户操作后取消）
- autoTimer=setTimeout(()=>{if(!userOperated)setScene('name');},20000); // 开场16.4s完成，留约3.6s欣赏
+ director.scheduleAuto('name',20); // 开场16.4s完成，留约3.6s欣赏后自动切名字（导演统一调度，用户操作取消）
 });
 document.querySelectorAll('[data-scene]').forEach(b=>
  b.addEventListener('click',()=>{if(started)userGo(b.dataset.scene);}));
@@ -1258,10 +1372,12 @@ let lastT=performance.now();
 function tick(){
  requestAnimationFrame(tick);
  const now=performance.now();
+ if(director.paused){lastT=now;renderer.render(scene,camera);return;}
  const dt=Math.min(0.05,(now-lastT)/1000);lastT=now;
  const t=now/1000;
  const elapsed=started?(now-transStart)/1000:99;
  const stable=started&&elapsed>=transDur;
+ if(started)director.update(elapsed,stable); // 导演状态/进度/自动演示（单 RAF 驱动）
 
  // 转换锁：排队中的最新场景在当前幕结束后启动
  if(pendingScene&&now>=busyUntil){
@@ -1363,7 +1479,7 @@ function tick(){
     const j=i*3,sd=lakeMoteSeed[i];
     const born=6.4+sd*1.9;                                        // 逐颗洒落，不同时爆发
     const fall=clamp((elapsed-born)/1.5,0,1);
-    const fe=fall*fall*(3-2*fall);
+    const fe=Easing.smooth(fall); // 星尘洒落：平滑下落
     const sway=Math.sin(t*1.4+sd*40)*0.09*(1-fe*0.5);
     // 起点：星的底部/边缘；落点：湖面散布
     let x=lerp(TREE_X+Math.cos(sd*6.283)*0.34,lakeMoteBase[j],fe)+sway;
@@ -1387,7 +1503,7 @@ function tick(){
   if(k>=1){scene.remove(m);m.geometry.dispose();m.material.dispose();lakeRipples.splice(i,1);continue;}
   const s=0.35+k*3.4*(m.userData.range||1);
   m.scale.set(s,s*0.42,1);
-  m.material.opacity=Math.sin(Math.PI*Math.min(1,k*1.15))*0.5*m.userData.strength;
+  m.material.opacity=Easing.smooth(clamp(k*3,0,1))*Easing.easeOut(1-k)*0.62*m.userData.strength; // 涟漪快扩、逐渐衰减
  }
  for(const m of ambientRings){
   const k=(t*0.07+m.userData.phase)%1;
@@ -1481,6 +1597,7 @@ function tick(){
  /* 阶段文案 */
  if(started){
   const cap=phaseCaption(elapsed,stable);
+  director.caption=cap; // 文案与导演状态同一时间轴
   if(cap!==captionPhase){captionPhase=cap;$('#caption').textContent=cap;}
  }
  renderer.render(scene,camera);
