@@ -476,7 +476,7 @@ pGeo.setAttribute('aSeed',new THREE.BufferAttribute(seedArr,1));
 const pUniforms={
  uTime:{value:0},uElapsed:{value:99},uPixelRatio:{value:Math.min(devicePixelRatio,PIXEL_CAP)},
  uGlow:{value:0.72},uSway:{value:0},uNebRot:{value:0},uNebAmt:{value:0},
- uCharge:{value:0},uIgnite:{value:-1},uIgniteMode:{value:0},
+ uCharge:{value:0},uIgnite:{value:-1},uIgniteMode:{value:0},uAwaken:{value:0},
  uTreeAmt:{value:0},uNameAmt:{value:0},uCloudAmt:{value:0},uOpenVis:{value:0},
 };
 const pMat=new THREE.ShaderMaterial({
@@ -488,7 +488,7 @@ const pMat=new THREE.ShaderMaterial({
  attribute float aGroup;attribute float aSize;attribute vec3 aColor;attribute float aSeed;
  uniform float uTime;uniform float uElapsed;uniform float uPixelRatio;
  uniform float uSway;uniform float uNebRot;uniform float uNebAmt;
- uniform float uCharge;uniform float uIgnite;uniform float uIgniteMode;
+ uniform float uCharge;uniform float uIgnite;uniform float uIgniteMode;uniform float uAwaken;
  uniform float uTreeAmt;uniform float uNameAmt;uniform float uCloudAmt;uniform float uOpenVis;
  varying vec3 vColor;varying float vAlpha;varying float vSpark;
  float easeFn(float t,float seg,float dwell){
@@ -517,7 +517,10 @@ const pMat=new THREE.ShaderMaterial({
   }
   float settled=step(0.999,t2);
   // 稳定期极轻的呼吸漂浮（文字组更克制，保证笔画清晰）
-  float idleAmp=mix(0.032,0.009,step(0.5,aGroup)*step(aGroup,1.5)+step(2.5,aGroup));
+  float idleAmp=0.008; // 树组锁定：呼吸极微，不改变轮廓
+  if(aGroup>0.5&&aGroup<1.5)idleAmp=0.009;
+  if(aGroup>1.5&&aGroup<2.5)idleAmp=0.032;
+  if(aGroup>2.5)idleAmp=0.009;
   p.x+=sin(uTime*0.5+aSeed*43.0)*idleAmp*settled;
   p.y+=cos(uTime*0.42+aSeed*61.0)*idleAmp*0.8*settled;
   // 运动中分散呼吸：到达前保持个体漂移，不挤成一团（capturePositions 同步镜像）
@@ -525,9 +528,9 @@ const pMat=new THREE.ShaderMaterial({
   p.x+=sin(uTime*0.62+aSeed*53.0)*0.045*transit;
   p.y+=cos(uTime*0.55+aSeed*71.0)*0.035*transit;
   p.z+=sin(uTime*0.48+aSeed*37.0)*0.03*transit;
-  // 圣诞树稳定期：整树绕树轴缓慢 3D 摆转 ±20°（仅稳定期，转换时 uSway 归零）
+  // 圣诞树稳定期：结构锁定，仅极微摆转 ±2°（第二板块禁止重组/改变轮廓坐标）
   if(uSway>0.001&&aGroup<0.5){
-   float ang=sin(uTime*0.3)*0.35*uSway;
+   float ang=sin(uTime*0.3)*0.035*uSway; // 第二板块：树锁定，极微摆转不改变结构/坐标
    vec2 rel=vec2(p.x-(${TREE_X.toFixed(2)}),p.z/0.78);
    float ca=cos(ang),sa=sin(ang);
    rel=mat2(ca,-sa,sa,ca)*rel;
@@ -555,9 +558,16 @@ const pMat=new THREE.ShaderMaterial({
   float bright=1.0+chargePulse*0.35;
   if(aGroup<0.5){
    float pulseY=3.7-fract(uTime/7.0)*7.8;
-   bright+=exp(-pow((p.y-pulseY)/0.55,2.0))*0.3*uTreeAmt;
+   float downWave=exp(-pow((p.y-pulseY)/0.55,2.0));
+   bright+=downWave*(0.3*uTreeAmt+0.55*uAwaken); // 能量觉醒：光沿轮廓自上而下传递
+   vColor=mix(vColor,vec3(1.0,0.85,0.55),downWave*0.38*uAwaken);
    float vein=pow(0.5+0.5*sin(atan(p.z,p.x-(${TREE_X.toFixed(2)}))*5.0-p.y*3.4+uTime*0.8),6.0);
-   bright+=vein*0.2*uTreeAmt;
+   bright+=vein*(0.2*uTreeAmt+0.3*uAwaken);
+   // 装饰灯（香槟金粒子）按高度相位自上而下依次点亮
+   float goldM=smoothstep(0.22,0.5,aColor.r-aColor.b);
+   float decor=goldM*pow(0.5+0.5*sin(uTime*1.15+p.y*1.2+aSeed*6.283),3.0);
+   bright+=decor*1.1*uAwaken;
+   vColor=mix(vColor,vec3(1.0,0.82,0.5),decor*0.5*uAwaken);
   }
   if(aGroup>0.5&&aGroup<1.5){
    float waveX=1.7+fract(uTime/5.5)*3.4;
@@ -744,7 +754,7 @@ let swayAmt=0,nebRot=0,nebAmt=0,captureIgnoreSway=false;                 // 稳�
 function capturePositions(now){
  const elapsed=(now-transStart)/1000;
  const out=new Float32Array(N*3);
- const swayAng=captureIgnoreSway?0:Math.sin(now/1000*0.3)*0.35*swayAmt;
+ const swayAng=captureIgnoreSway?0:Math.sin(now/1000*0.3)*0.035*swayAmt; // 与 shader 同步：树锁定极微摆转
  for(let i=0;i<N;i++){
   const j=i*3;
   const d1=cur.timing[i*4],dur1=cur.timing[i*4+1],d2=cur.timing[i*4+2],dur2=cur.timing[i*4+3];
@@ -769,7 +779,7 @@ function capturePositions(now){
    const t2v=clamp((elapsed-d2)/Math.max(dur2,0.001),0,1);
    const settled=t2v>=0.999?1:0;
    const g=cur.group[i];
-   const idleAmp=((g>0.5&&g<1.5)||g>2.5)?0.009:0.032;
+   const idleAmp=g<0.5?0.008:((g>1.5&&g<2.5)?0.032:0.009); // 镜像 shader：树锁定极微呼吸
    x+=Math.sin(tt*0.5+sd*43)*idleAmp*settled;
    y+=Math.cos(tt*0.42+sd*61)*idleAmp*0.8*settled;
    const transit=(1-settled)*(elapsed>=d1?1:0);
@@ -1095,6 +1105,80 @@ lakeMotes.frustumCulled=false;scene.add(lakeMotes);
  lake.rotation.x=-Math.PI/2;lake.position.set(0,LAKE_Y,-2);
  scene.add(lake);
 }
+
+
+/* ================================================================
+   第二板块：圣诞树能量觉醒（树锁定，仅特效层）
+   树结构/轮廓/坐标完全不变；星金晕脉冲、根部上升光流、
+   外围流动光环、树冠金尘、湖面同步呼吸，uAwaken 平滑进出。
+   ================================================================ */
+let awakenAmt=0,awakenRippleT=0;
+const awakenGroup=new THREE.Group();scene.add(awakenGroup);
+const awakenUniforms={uTime:{value:0},uAwaken:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,PIXEL_CAP)}};
+function awakenPoints(count,vertexBody){
+ const seed=new Float32Array(count),pos=new Float32Array(count*3);
+ for(let i=0;i<count;i++)seed[i]=Math.random();
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+ g.setAttribute('aSeed',new THREE.BufferAttribute(seed,1));
+ const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  uniforms:awakenUniforms,
+  vertexShader:`attribute float aSeed;uniform float uTime;uniform float uAwaken;uniform float uPixelRatio;
+   varying float vA;varying float vSeed;
+   void main(){vSeed=aSeed;vec3 p;float a;float sz;
+   ${vertexBody}
+   vA=a*uAwaken;
+   vec4 mv=modelViewMatrix*vec4(p,1.0);
+   gl_Position=projectionMatrix*mv;
+   gl_PointSize=sz*uPixelRatio*(42.0/max(1.0,-mv.z));}`,
+  fragmentShader:`varying float vA;varying float vSeed;
+   void main(){vec2 q=gl_PointCoord-0.5;float d=length(q);if(d>0.5)discard;
+    float core=smoothstep(0.5,0.05,d);
+    vec3 col=mix(vec3(1.0,0.83,0.52),vec3(0.85,0.93,1.0),step(0.82,fract(vSeed*7.7)));
+    gl_FragColor=vec4(col,core*0.5*vA);}`});
+ const pts=new THREE.Points(g,m);pts.frustumCulled=false;awakenGroup.add(pts);return pts;
+}
+// 根部能量沿树干上升、到枝层自然外散（金色细点，速度/大小各异）
+awakenPoints(LOWQ?90:190,`
+ float k=fract(uTime/(6.5+aSeed*4.5)+aSeed*7.31);
+ float y=mix(${(-3.95).toFixed(2)},3.35,pow(k,0.92));
+ float prof=clamp((3.55-y)/7.5,0.0,1.0);
+ float rr=(0.1+prof*2.8)*(0.2+0.8*fract(aSeed*13.7));
+ float ang=aSeed*39.7+k*1.25;
+ p=vec3(${TREE_X.toFixed(2)}+cos(ang)*rr,y,sin(ang)*rr*0.78);
+ a=sin(3.14159*k)*(0.3+0.7*fract(aSeed*3.1));
+ sz=0.65+fract(aSeed*5.9)*1.05;`);
+// 树冠金色星尘飘散（大小/景深/透明/速度差异，不遮主体）
+awakenPoints(LOWQ?70:150,`
+ float ang=aSeed*43.7+uTime*(0.03+fract(aSeed*3.3)*0.05);
+ float rr=0.7+fract(aSeed*9.1)*3.1;
+ float y=1.1+fract(aSeed*6.7)*3.1+sin(uTime*(0.35+fract(aSeed*4.1)*0.4)+aSeed*31.0)*0.16;
+ p=vec3(${TREE_X.toFixed(2)}+cos(ang)*rr,y,sin(ang)*rr*0.72+(fract(aSeed*11.3)-0.5)*1.6);
+ a=pow(0.5+0.5*sin(uTime*(0.7+fract(aSeed*8.9)*0.9)+aSeed*53.0),2.0)*(0.25+0.75*fract(aSeed*2.7));
+ sz=0.5+fract(aSeed*12.3)*1.5;`);
+// 外围多层环绕光带：倾斜光环 + 角向流动虚光，方向明确
+const awakenRings=[];
+function makeAwakenRing(radius,width,y,tilt,speed,base){
+ const m=new THREE.Mesh(new THREE.RingGeometry(radius-width,radius,160),
+  new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
+   uniforms:{uTime:awakenUniforms.uTime,uAwaken:awakenUniforms.uAwaken,
+    uR0:{value:radius-width},uR1:{value:radius},uSpeed:{value:speed},uBase:{value:base}},
+   vertexShader:`varying vec2 vP;void main(){vP=position.xy;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+   fragmentShader:`varying vec2 vP;uniform float uTime;uniform float uAwaken;
+    uniform float uR0;uniform float uR1;uniform float uSpeed;uniform float uBase;
+    void main(){float r=length(vP);float ang=atan(vP.y,vP.x);
+     float edge=smoothstep(uR0,uR0+(uR1-uR0)*0.45,r)*smoothstep(uR1,uR1-(uR1-uR0)*0.45,r);
+     float flow=pow(0.5+0.5*sin(ang*3.0-uTime*uSpeed),2.2);
+     vec3 col=mix(vec3(0.72,0.88,1.0),vec3(1.0,0.85,0.55),flow*0.65);
+     gl_FragColor=vec4(col,edge*(0.16+0.5*flow)*uBase*uAwaken);}`}));
+ m.rotation.x=-Math.PI/2+tilt;m.position.set(TREE_X,y,0);
+ awakenGroup.add(m);awakenRings.push(m);return m;
+}
+makeAwakenRing(3.55,0.16,-1.9,0.16,0.55,0.85);
+makeAwakenRing(3.0,0.12,-0.15,-0.12,0.42,0.7);
+makeAwakenRing(2.35,0.1,1.55,0.2,0.66,0.6);
+const HALO_BLUE=new THREE.Color(0xffffff),HALO_GOLD=new THREE.Color(0xffd98f),LAKE_BLUE=new THREE.Color(0xbfe6ff),LAKE_GOLD=new THREE.Color(0xffe2ae);
 
 /* ================================================================
    能量光带：5 条 ribbon shader 丝绸光带 + 流动星尘 + 细微电弧 + 波纹环
@@ -1445,7 +1529,7 @@ addEventListener('resize',()=>{
  renderer.setSize(innerWidth,innerHeight);
  const pr=Math.min(devicePixelRatio,PIXEL_CAP);
  renderer.setPixelRatio(pr);
- pUniforms.uPixelRatio.value=pr;eUniforms.uPixelRatio.value=pr;
+ pUniforms.uPixelRatio.value=pr;eUniforms.uPixelRatio.value=pr;awakenUniforms.uPixelRatio.value=pr;
  snowFar.uniforms.uPixelRatio.value=pr;
  if(snowNear)snowNear.uniforms.uPixelRatio.value=pr;
 });
@@ -1471,6 +1555,18 @@ function tick(){
 
  pUniforms.uTime.value=t;
  pUniforms.uElapsed.value=started?elapsed:99;
+ /* 第二板块能量觉醒：树稳定后特效层渐入，衔接名字幕柔和衰减，不跳变 */
+ const awakenTarget=(stable&&state==='tree')?1:0;
+ awakenAmt+=(awakenTarget-awakenAmt)*Math.min(1,dt*(awakenTarget?0.75:1.0));
+ if(awakenAmt<0.001)awakenAmt=awakenTarget?awakenAmt:0;
+ pUniforms.uAwaken.value=awakenAmt;
+ awakenUniforms.uTime.value=t;awakenUniforms.uAwaken.value=awakenAmt;
+ awakenGroup.visible=awakenAmt>0.002;
+ for(let i=0;i<awakenRings.length;i++)awakenRings[i].rotation.z+=dt*(0.05+i*0.018)*(i%2?-1:1);
+ if(awakenAmt>0.55){ // 湖面轻微同步波纹
+  awakenRippleT+=dt;
+  if(awakenRippleT>4.6){awakenRippleT=0;spawnLakeRipple(TREE_X,0.15,0.22,1.25,0.03,3.2);}
+ }
 
  /* 稳定期自主运动：树摆转 / 星云差速旋转与呼吸（转换时已在 setScene 归零） */
  if(stable&&state==='tree'&&!REDUCED)swayAmt=Math.min(1,swayAmt+dt/3);
@@ -1524,7 +1620,10 @@ function tick(){
  starGroup.rotation.x=Math.sin(t*0.27)*0.08+descentK*0.28*Math.sin(elapsed*0.7+1);
  starGroup.rotation.z=Math.sin(t*0.23)*0.06+descentK*0.12*Math.sin(elapsed*1.1);
  const su=starGroup.userData;
- su.halo.material.opacity=0.42*starAmt*(0.85+0.15*Math.sin(t*1.6));
+ const starPulse=0.5+0.5*Math.sin(t*0.9); // 与湖面反射同步的柔和脉冲
+ su.halo.material.opacity=starAmt*(0.42*(0.85+0.15*Math.sin(t*1.6))+awakenAmt*0.22*starPulse);
+ su.halo.material.color.copy(HALO_BLUE).lerp(HALO_GOLD,awakenAmt*0.75);
+ su.halo.scale.setScalar(1.7*(1+awakenAmt*0.2*starPulse));
  su.ring.rotation.z=t*0.12;
  su.ring.material.opacity=0.26*starAmt;
  su.dust.rotation.z=t*0.05;
@@ -1556,6 +1655,8 @@ function tick(){
    const pulse2=elapsed>5.2?Math.exp(-(elapsed-5.2)*1.1)*0.85:0; // 二触光波更强
    lakeGlowK=(refl+pulse1+pulse2)*(1-smooth(9.5,12.5,elapsed));
   }
+  lakeGlowK+=awakenAmt*(0.3+0.14*Math.sin(t*0.9)); // 反射与星脉冲同步呼吸
+  lakeGlow.material.color.copy(LAKE_BLUE).lerp(LAKE_GOLD,awakenAmt*0.55);
   lakeGlow.position.x=TREE_X;
   lakeGlow.position.y=LAKE_Y+0.25;
   lakeGlow.scale.setScalar(2.0+lakeGlowK*3.2);
@@ -1597,7 +1698,7 @@ function tick(){
   const k=(t*0.07+m.userData.phase)%1;
   const s=0.25+k*1.5;
   m.scale.set(s,s*0.42,1);
-  m.material.opacity=0.1*(1-k)*((state==='tree'&&transFrom==='idle')?smooth(5.2,6.4,elapsed):1);
+  m.material.opacity=0.1*(1-k)*(1+awakenAmt*0.9)*((state==='tree'&&transFrom==='idle')?smooth(5.2,6.4,elapsed):1);
  }
 
  /* 能量光带：名字场景 1.5–3.5s 生长，之后持续循环；离开时柔和收起 */
