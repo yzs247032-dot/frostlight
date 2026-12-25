@@ -240,7 +240,7 @@ const REDUCED=matchMedia('(prefers-reduced-motion:reduce)').matches;
 /* ---------- 布局常量（与旧版视觉体系一致：左树右名） ---------- */
 const TREE_X=-3.45;                 // 圣诞树轴心
 const TREE_TOP=3.55,TREE_BASE=-3.55;
-const STAR_TOP_Y=4.05;              // 星落在树顶的位置
+const STAR_TOP_Y=3.86;              // 星落在树顶的位置
 const NAME_CX=3.3,NAME_CY=0.05;     // 「李雨锌」中心（横排，右侧）
 const ORB=new THREE.Vector3(1.5,0.18,0.3);   // 名字汇聚核心光球
 const LAKE_Y=-4.18;
@@ -281,20 +281,20 @@ const gauss=()=>(Math.random()+Math.random()+Math.random()-1.5)*0.6667;
 /* ---- 分层圣诞树：9 层枝叶裙边、枝端下垂、内部密、边缘星尘、少量螺旋光带 ---- */
 function assignTree(arr,meta,indices,scale){
  const LAYERS=9;
- const layerR=l=>0.42+2.55*Math.pow(1-l/(LAYERS-1),1.05);   // 底 2.97 → 顶 0.42，更宽更茂密
+ const layerR=l=>0.46+2.85*Math.pow(1-l/(LAYERS-1),1.05);   // 底 3.31 → 顶 0.46，更宽更茂密
  const layerY=l=>TREE_BASE+0.15+l*0.8;                        // -3.40 → 3.00
  for(const i of indices){
   const cat=Math.random();
   let x,y,z,order,radial;
-  if(cat<0.045){ // 主干：先于枝叶显现
+  if(cat<0.06){ // 主干中轴：自湖面贯穿至树尖，先于枝叶完整形成
    const u=Math.random();
-   x=gauss()*0.13;z=gauss()*0.1;y=-3.95+u*3.1;
+   x=gauss()*0.11;z=gauss()*0.09;y=-3.95+u*7.35;
    order=u*0.25;radial=0;
   }else{
    const layer=Math.min(LAYERS-1,Math.floor(Math.pow(Math.random(),0.92)*LAYERS));
    const R=layerR(layer),yB=layerY(layer);
    order=layer/(LAYERS-1);
-   if(cat<0.58){ // 枝条：沿枝由内向外，枝端下垂、末端更密，层间留裙边间隙
+   if(cat<0.60){ // 枝条：沿枝由内向外，枝端下垂、末端更密，层间留裙边间隙
     const branches=12-layer;
     const bAng=(Math.floor(rand(0,branches))/branches)*Math.PI*2+layer*0.72;
     const t=Math.pow(Math.random(),0.95);
@@ -303,19 +303,19 @@ function assignTree(arr,meta,indices,scale){
     x=Math.cos(a)*r;z=Math.sin(a)*r*0.78;
     y=yB+0.58-0.66*t*t+gauss()*0.15;
     radial=t;
-   }else if(cat<0.88){ // 内部填充（比例增，树体更实）：靠轴心较密，给树体纵深
+   }else if(cat<0.90){ // 内部填充（比例增，树体更实）：靠轴心较密，给树体纵深
     const u=clamp(order+rand(-0.06,0.06),0,1);
-    const rr=(0.42+2.55*Math.pow(1-u,1.05))*0.8*Math.sqrt(Math.random());
+    const rr=(0.46+2.85*Math.pow(1-u,1.05))*0.82*Math.sqrt(Math.random());
     const a=rand(0,Math.PI*2);
     x=Math.cos(a)*rr;z=Math.sin(a)*rr*0.78;y=TREE_BASE+0.1+u*6.7+gauss()*0.2;
-    radial=rr/2.97;
-   }else if(cat<0.96){ // 边缘细星尘：裙边外缘一圈微光
+    radial=rr/3.31;
+   }else if(cat<0.965){ // 边缘细星尘：裙边外缘一圈微光
     const a=rand(0,Math.PI*2),r=R*rand(0.88,1.24);
     x=Math.cos(a)*r;z=Math.sin(a)*r*0.78;y=yB+rand(-0.32,0.46);
     radial=1;
-   }else if(cat<0.985){ // 螺旋光带：少量，沿树身缓缓盘绕的装饰光
+   }else if(cat<0.987){ // 螺旋光带：少量，沿树身缓缓盘绕的装饰光
     const u=Math.random(),a=u*Math.PI*7+0.6;
-    const r=(0.42+2.55*Math.pow(1-u,1.05))+rand(-0.06,0.26);
+    const r=(0.46+2.85*Math.pow(1-u,1.05))+rand(-0.06,0.26);
     x=Math.cos(a)*r;z=Math.sin(a)*r*0.78;y=-3.35+u*6.6+gauss()*0.12;
     order=u;radial=1;
    }else{ // 枝端冰晶光点（细节，最后点亮）
@@ -326,7 +326,7 @@ function assignTree(arr,meta,indices,scale){
     radial=1;
    }
   }
-  if(cat>=0.045){x+=gauss()*0.06;y+=gauss()*0.07;z+=gauss()*0.09;}
+  if(cat>=0.06){x+=gauss()*0.06;y+=gauss()*0.07;z+=gauss()*0.09;}
   // 以树心为基准缩放（名字场景的树略小，给文字让出呼吸感）
   arr[i*3]  =TREE_X+x*scale;
   arr[i*3+1]=-0.1+(y+0.1)*scale;
@@ -839,7 +839,7 @@ function setScene(type,opts={}){
 
  for(let i=0;i<N;i++){
   const j=i*3,seed=seedArr[i];
-  const sx=startPos[j],sy=startPos[j+1],sz=startPos[j+2];
+  let sx=startPos[j],sy=startPos[j+1],sz=startPos[j+2];
   const tx=tgt.pos[j],ty=tgt.pos[j+1],tz=tgt.pos[j+2];
   const group=tgt.meta[j],order=tgt.meta[j+1],radial=tgt.meta[j+2];
   const fGroup=fromMeta?fromMeta[j]:-1,fOrder=fromMeta?fromMeta[j+1]:seed,fRadial=fromMeta?fromMeta[j+2]:0.5;
@@ -851,13 +851,18 @@ function setScene(type,opts={}){
    /* 幕2 树生长 / 幕7 重组：主干先 → 枝叶逐层舒展（上→下、内→外错峰）→ 细节最后。
       中途点在树轴附近：粒子先汇向轴心，再向外舒展成枝，如新枝抽芽。 */
    const isTrunk=radial===0&&order<0.3;
-   if(opening){ // 开场仪式（只播一次）：双涟漪+洒星尘+湖面汇集后才孕育树（主干约8.1s起）
-    // 中途点摊成宽面：按各自目标横向位置放大散布，湖面汇集不聚团
+   if(opening){ // 开场仪式（只播一次）：双涟漪+洒星尘+湖面汇集后才孕育树
+    // 起点即湖面星尘落点（摊宽不聚团），第一段在湖面汇集，第二段上升成形
+    sx=TREE_X+(tx-TREE_X)*1.1+gauss()*0.7;sy=LAKE_Y+rand(0.05,0.6);sz=tz*1.2+gauss()*0.8;
     mx=TREE_X+(tx-TREE_X)*1.25+gauss()*0.85;my=LAKE_Y+rand(0.05,1.5);mz=tz*1.3+gauss()*0.9;
-    d1=isTrunk?6.9+seed*0.6:7.25+(1-order)*1.25+seed*0.85; // 大幅错峰：主干先、枝叶逐层、个体随机
-    dur1=1.0+seed*0.5;
-    d2=d1+dur1+radial*0.25+detail*0.2;               // 内→外，细节最后；中途停留短不堆积
-    dur2=1.12+seed*0.35;
+    if(isTrunk){ // 主干中轴先行：7.25s 起由下向上（order 随高度）完整形成，约9.3s 贯通树尖
+     mx=TREE_X+gauss()*0.35;my=LAKE_Y+rand(0.05,0.5);mz=gauss()*0.4;
+     d1=7.25+order*1.7+seed*0.15;dur1=0.65;
+     d2=d1+dur1;dur2=0.85;
+    }else{ // 枝叶随后：上层先展开→中层→下层，层内内→外，冰晶细节最后
+     d1=8.85+(1-order)*1.15+seed*0.4;dur1=0.85;
+     d2=d1+dur1+radial*0.35+detail*0.35;dur2=1.05;
+    }
     a0=0;a1=0.5;a2=1;                                // 触水前零粒子；湖面阶段低亮不糊团
     arc1Amt=0.5;arc2Amt=0.34;
    }else if(transRegrow){ // 握拳重组动作：完整重组生长（松动→汇向轴心→主干先→枝叶逐层舒展→细节最后）
@@ -997,7 +1002,7 @@ function makeGlowSprite(scale,opacity,color=0xffffff){
 const starGroup=new THREE.Group();scene.add(starGroup);
 {
  const shape=new THREE.Shape();
- const R=0.5,r=0.215;
+ const R=0.42,r=0.18;
  for(let k=0;k<10;k++){
   const rad=k%2===0?R:r,ang=Math.PI/2+k*Math.PI/5;
   const px=Math.cos(ang)*rad,py=Math.sin(ang)*rad;
@@ -1005,22 +1010,22 @@ const starGroup=new THREE.Group();scene.add(starGroup);
  }
  shape.closePath();
  const geo=new THREE.ExtrudeGeometry(shape,{
-  depth:0.16,bevelEnabled:true,bevelThickness:0.055,bevelSize:0.05,bevelSegments:3,curveSegments:4});
+  depth:0.22,bevelEnabled:true,bevelThickness:0.07,bevelSize:0.045,bevelSegments:4,curveSegments:4});
  geo.center();
  const outer=new THREE.Mesh(geo,new THREE.MeshPhysicalMaterial({
-  color:0xbfe9ff,transparent:true,opacity:0.88,roughness:0.05,metalness:0.28,
-  clearcoat:1,clearcoatRoughness:0.08,emissive:0x3d7ea6,emissiveIntensity:0.5,
-  flatShading:true,specularIntensity:1.3,iridescence:0.55,iridescenceIOR:1.3,
+  color:0xbfe9ff,transparent:true,opacity:0.92,roughness:0.03,metalness:0.45,
+  clearcoat:1,clearcoatRoughness:0.05,emissive:0x3d7ea6,emissiveIntensity:0.35,
+  flatShading:true,specularIntensity:1.6,iridescence:0.8,iridescenceIOR:1.3,
   side:THREE.DoubleSide}));
  const inner=new THREE.Mesh(geo,new THREE.MeshPhysicalMaterial({
   color:0xeaf7ff,transparent:true,opacity:0.6,roughness:0.04,metalness:0.2,clearcoat:1,flatShading:true,
   emissive:0x9fd4f2,emissiveIntensity:0.85,side:THREE.DoubleSide}));
- inner.scale.setScalar(0.6);
- const core=new THREE.Mesh(new THREE.SphereGeometry(0.13,20,16),
+ inner.scale.setScalar(0.55);
+ const core=new THREE.Mesh(new THREE.SphereGeometry(0.1,20,16),
   new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.95,
    blending:THREE.AdditiveBlending,depthWrite:false}));
- const halo=makeGlowSprite(2.25,0.5);
- const ring=new THREE.Mesh(new THREE.RingGeometry(0.73,0.76,72),
+ const halo=makeGlowSprite(1.7,0.42);
+ const ring=new THREE.Mesh(new THREE.RingGeometry(0.62,0.645,72),
   new THREE.MeshBasicMaterial({color:0xbdefff,transparent:true,opacity:0.3,
    side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));
  ring.rotation.x=1.15;ring.name='starRing';
@@ -1036,8 +1041,11 @@ const starGroup=new THREE.Group();scene.add(starGroup);
   color:0xd8f2ff,size:0.045,transparent:true,opacity:0.75,
   blending:THREE.AdditiveBlending,depthWrite:false}));
  dust.name='starDust';
- starGroup.add(outer,inner,core,halo,ring,dust);
- starGroup.userData={outer,inner,core,halo,ring,dust};
+ const edges=new THREE.LineSegments(new THREE.EdgesGeometry(geo,18),
+  new THREE.LineBasicMaterial({color:0xeaf7ff,transparent:true,opacity:0.4,
+   blending:THREE.AdditiveBlending,depthWrite:false})); // 切面棱线，强化 3D 冰晶厚度感
+ starGroup.add(outer,inner,core,halo,ring,dust,edges);
+ starGroup.userData={outer,inner,core,halo,ring,dust,edges};
  starGroup.position.set(TREE_X+2.6,6.4,-2.5);
  starGroup.scale.setScalar(0.001);
 }
@@ -1045,12 +1053,12 @@ let starAmt=0; // 星的显现程度 0..1（平滑趋近目标，禁止瞬移/�
 
 /* 湖面涟漪环：星触湖两圈（第二次略亮）+ 平时细微环境涟漪 */
 const lakeRipples=[];
-function spawnLakeRipple(x,z,strength,range=1){
- const m=new THREE.Mesh(new THREE.RingGeometry(0.96,1.0,80),
+function spawnLakeRipple(x,z,strength,range=1,width=0.04,life=2.6){
+ const m=new THREE.Mesh(new THREE.RingGeometry(1-width,1.0,96),
   new THREE.MeshBasicMaterial({color:0xcdf1ff,transparent:true,opacity:0,
    side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));
- m.rotation.x=-Math.PI/2;m.position.set(x,LAKE_Y+0.03,z);
- m.userData={t:0,strength,range};
+ m.rotation.x=-Math.PI/2;m.position.set(x,LAKE_Y+0.03+lakeRipples.length*0.006,z);
+ m.userData={t:0,strength,range,life};
  scene.add(m);lakeRipples.push(m);
 }
 const ambientRings=[];
@@ -1316,29 +1324,30 @@ function starKeyframes(elapsed,stable){
  if(state==='tree'){
   if(transFrom==='idle'){ // 开场：星独自降临→双触水→洒星尘→升顶（触水前零生成粒子）
    const TOUCH=LAKE_Y+0.55;
-   if(elapsed<3.2){ // 纯净冬夜，星独自缓降（有重量感的减速）
-    const t=Easing.smoother(elapsed/3.2); // 星降临：平滑减速、有重量感
+   if(elapsed<3.2){ // 纯净冬夜，星独自降临：先重力加速，接近湖面制动减速
+    const u=elapsed/3.2;
+    const t=u<0.65?0.55*Math.pow(u/0.65,1.7):0.55+0.45*(1-Math.pow(1-(u-0.65)/0.35,2.4));
     return{pos:new THREE.Vector3(lerp(0.6,TREE_X,t),lerp(6.8,TOUCH,t),lerp(-2.2,0.15,t)),amt:0.35+0.65*t};
    }
-   if(elapsed<4.4){ // 第一次触水后上浮停顿约1s
+   if(elapsed<4.4){ // 第一次触水反作用上浮，停顿后悬停待二次轻触
     const t=smooth(3.2,4.4,elapsed);
-    return{pos:new THREE.Vector3(TREE_X,TOUCH+Math.sin(t*Math.PI)*0.42,0.15),amt:1};
+    return{pos:new THREE.Vector3(TREE_X,TOUCH+Math.sin(t*Math.PI)*0.34+t*0.18,0.15),amt:1};
    }
-   if(elapsed<5.2){ // 再次缓降，第二次触水
-    const t=smooth(4.4,5.2,elapsed);
-    return{pos:new THREE.Vector3(TREE_X,lerp(TOUCH+0.1,TOUCH,t),0.15),amt:1};
+   if(elapsed<5.2){ // 再次下降轻触：末段微加速带重量，第二次触水
+    const t=Math.pow(clamp((elapsed-4.4)/0.8,0,1),1.6);
+    return{pos:new THREE.Vector3(TREE_X,lerp(TOUCH+0.18,TOUCH,t),0.15),amt:1};
    }
-   if(elapsed<7.8){ // 静止→核心亮起→星尘洒落，星悬于湖面上方
-    return{pos:new THREE.Vector3(TREE_X,TOUCH+0.18+Math.sin((elapsed-5.2)*0.9)*0.05,0.15),amt:1};
+   if(elapsed<7.8){ // 二次触水回弹后静止→核心亮起→星尘洒落，星悬于湖面上方
+    return{pos:new THREE.Vector3(TREE_X,TOUCH+0.2*smooth(5.2,5.9,elapsed)+Math.sin((elapsed-5.2)*0.9)*0.04,0.15),amt:1};
    }
    if(elapsed<9.6){ // 星尘孕育树，星缓缓升起悬于树冠之上
     const t=smooth(7.8,9.6,elapsed);
     return{pos:new THREE.Vector3(TREE_X,lerp(TOUCH+0.2,5.15,t),lerp(0.15,0.1,t)),amt:1};
    }
-   if(elapsed<13.2){ // 树生长期间悬停呼吸
+   if(elapsed<13.0){ // 树生长期间悬停呼吸
     return{pos:new THREE.Vector3(TREE_X,5.15+Math.sin(elapsed*0.7)*0.09,0.1),amt:1};
    }
-   const t=smooth(13.2,14.3,elapsed); // 星落树顶
+   const t=smooth(13.0,14.0,elapsed); // 枝叶细节完成，星落树顶与树尖连接
    return{pos:new THREE.Vector3(TREE_X,lerp(5.15,STAR_TOP_Y,t),0.1),amt:1};
   }
   if(transRegrow){ // 握拳完整重组：星自高处缓缓出现，悬停后落回树顶
@@ -1389,7 +1398,7 @@ function phaseCaption(elapsed,stable){
   if(elapsed<5.2)return'星再次轻触湖面';
   if(elapsed<5.9)return'第二圈涟漪 · 唤醒冰湖';
   if(elapsed<7.8)return'星尘洒落湖面';
-  if(elapsed<13.2)return'圣诞树正在生长';
+  if(elapsed<13.0)return'圣诞树正在生长';
   if(!stable)return'星落树顶 · 全树点亮';
   return'圣诞树 · 星光长明';
  }
@@ -1491,8 +1500,8 @@ function tick(){
 
  /* 点亮波窗口 */
  let ignite=-1,igniteMode=0;
- if(state==='tree'&&transFrom==='idle'&&elapsed>13.5&&elapsed<14.6){
-  ignite=(elapsed-13.5)/1.1;igniteMode=0;
+ if(state==='tree'&&transFrom==='idle'&&elapsed>13.7&&elapsed<14.6){
+  ignite=(elapsed-13.7)/0.9;igniteMode=0; // 星与树尖连接瞬间，能量自上而下点亮
  }else if(state==='tree'&&transRegrow&&elapsed>6.9&&elapsed<8){
   ignite=(elapsed-6.9)/1.1;igniteMode=0; // 握拳重组完成时的全树点亮波
  }else if(state==='tree'&&transFrom!=='idle'&&elapsed>1.55&&elapsed<2.2){
@@ -1510,10 +1519,12 @@ function tick(){
  starPos.lerp(sk.pos,1-Math.exp(-dt*1.9));
  const starBreath=1+0.05*Math.sin(t*1.6)+(state==='name'&&elapsed<1.5?0.09*Math.sin(t*5.2):0);
  starGroup.scale.setScalar(Math.max(0.001,starAmt*starBreath));
- starGroup.rotation.y=Math.sin(t*0.32)*0.42;         // 缓慢左右展示，不疾转
- starGroup.rotation.z=Math.sin(t*0.23)*0.06;
+ const descentK=(state==='tree'&&transFrom==='idle')?clamp(1-elapsed/7.8,0,1):0; // 降临姿态幅度，随触水洒落衰减
+ starGroup.rotation.y=Math.sin(t*0.32)*(0.42+0.35*descentK)+descentK*0.5*Math.sin(elapsed*0.9);
+ starGroup.rotation.x=Math.sin(t*0.27)*0.08+descentK*0.28*Math.sin(elapsed*0.7+1);
+ starGroup.rotation.z=Math.sin(t*0.23)*0.06+descentK*0.12*Math.sin(elapsed*1.1);
  const su=starGroup.userData;
- su.halo.material.opacity=0.5*starAmt*(0.85+0.15*Math.sin(t*1.6));
+ su.halo.material.opacity=0.42*starAmt*(0.85+0.15*Math.sin(t*1.6));
  su.ring.rotation.z=t*0.12;
  su.ring.material.opacity=0.26*starAmt;
  su.dust.rotation.z=t*0.05;
@@ -1530,10 +1541,11 @@ function tick(){
 
  /* 星触湖双涟漪：第一次强而细腻，第二次更强更大；洒落前无生成粒子 */
  if(state==='tree'&&transFrom==='idle'){
-  if(elapsed>=3.2&&!rippleFired1){rippleFired1=true;spawnLakeRipple(TREE_X,0.15,0.95,1.15);}
-  if(elapsed>=3.6&&!rippleEcho1){rippleEcho1=true;spawnLakeRipple(TREE_X,0.15,0.45,0.8);}
-  if(elapsed>=5.2&&!rippleFired2){rippleFired2=true;spawnLakeRipple(TREE_X,0.15,1.35,1.7);}
-  if(elapsed>=5.65&&!rippleEcho2){rippleEcho2=true;spawnLakeRipple(TREE_X,0.15,0.7,1.25);}
+  // 第一次细而强、寿命长；第二次更宽更大更强——两环在湖面真实共存叠加（首环至6.6s才衰尽）
+  if(elapsed>=3.2&&!rippleFired1){rippleFired1=true;spawnLakeRipple(TREE_X,0.15,1.0,1.05,0.035,3.4);}
+  if(elapsed>=3.75&&!rippleEcho1){rippleEcho1=true;spawnLakeRipple(TREE_X,0.15,0.4,0.72,0.02,2.8);}
+  if(elapsed>=5.2&&!rippleFired2){rippleFired2=true;spawnLakeRipple(TREE_X,0.15,1.5,1.85,0.07,4.2);}
+  if(elapsed>=5.7&&!rippleEcho2){rippleEcho2=true;spawnLakeRipple(TREE_X,0.15,0.75,1.35,0.045,3.6);}
  }
  { // 湖面：触水前仅倒影光晕增强；6.4s后星尘自星下方洒落→汇集→上升孕育树
   let lakeGlowK=0;
@@ -1575,7 +1587,7 @@ function tick(){
  }
  for(let i=lakeRipples.length-1;i>=0;i--){
   const m=lakeRipples[i];m.userData.t+=dt;
-  const k=m.userData.t/2.6;
+  const k=m.userData.t/(m.userData.life||2.6);
   if(k>=1){scene.remove(m);m.geometry.dispose();m.material.dispose();lakeRipples.splice(i,1);continue;}
   const s=0.35+k*3.4*(m.userData.range||1);
   m.scale.set(s,s*0.42,1);
