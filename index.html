@@ -39,12 +39,12 @@ footer{position:fixed;left:22px;bottom:20px;z-index:2;font-size:8px;letter-spaci
 #bg{position:fixed;inset:-4%;z-index:0;pointer-events:none;overflow:hidden;
  background:linear-gradient(180deg,#02081a 0%,#061a38 34%,#0a2a52 55%,#0d3358 68%,#071a30 100%)}
 #bg .layer{position:absolute;inset:0;background-size:cover;background-position:center;pointer-events:none}
-#bg-stars{background-image:url('assets/stars.jpg');opacity:.55;mix-blend-mode:screen;
+#bg-stars{background-image:url('assets/stars.jpg');opacity:.38;mix-blend-mode:screen;
  transform:translate3d(calc(var(--px)*-6px),calc(var(--py)*-4px),0);
  -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 45%,transparent 78%);
  mask-image:linear-gradient(180deg,#000 0%,#000 45%,transparent 78%)}
-#bg-mountains{background-image:url('assets/bg-mountains.jpg');background-position:center 62%;opacity:.92;
- filter:brightness(.84) saturate(1.05) contrast(1.04);
+#bg-mountains{background-image:url('assets/bg-mountains.jpg');background-position:center 62%;opacity:.78;
+ filter:brightness(.58) saturate(.92) contrast(1.02);
  transform:translate3d(calc(var(--px)*-10px),calc(var(--py)*-6px),0) scale(1.02)}
 #bg-ice{top:auto;height:42%;background-image:url('assets/ice.jpg');background-position:center 30%;
  opacity:.42;mix-blend-mode:soft-light;animation:iceShimmer 9s ease-in-out infinite alternate;
@@ -71,6 +71,7 @@ footer{position:fixed;left:22px;bottom:20px;z-index:2;font-size:8px;letter-spaci
  mix-blend-mode:screen;animation:iceShimmer 7s ease-in-out infinite alternate}
 #app{z-index:1}
 .vignette{z-index:2}
+#bg-shade{background:radial-gradient(ellipse 70% 62% at 50% 46%,rgba(3,10,22,.18),rgba(3,10,22,.52) 78%),linear-gradient(180deg,rgba(3,10,22,.34),transparent 30%,transparent 62%,rgba(3,10,22,.42))}
 @media (prefers-reduced-motion:reduce){#bg-ice,#bg-mist,#bg-lakeglow{animation:none}}
 </style>
 </head>
@@ -83,7 +84,7 @@ footer{position:fixed;left:22px;bottom:20px;z-index:2;font-size:8px;letter-spaci
 <div class="layer pine" id="bg-pine-r"></div>
 <div class="layer" id="bg-moon"></div>
 <div class="layer" id="bg-mist"></div>
-<div class="layer" id="bg-lakeglow"></div>
+<div class="layer" id="bg-lakeglow"></div><div class="layer" id="bg-shade"></div>
 </div>
 <div id="app"><canvas id="scene"></canvas></div>
 <div class="vignette"></div>
