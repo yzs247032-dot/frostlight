@@ -836,7 +836,7 @@ function setScene(type,opts={}){
  const from=state;
  transRegrow=type==='tree'&&!!opts.regrow&&!opening; // 完整重组仅握拳；按钮/自动回树走快速归位
  transFrom=from;state=type;
- transDur=opening?OPENING_DUR:(transRegrow?REGROW_DUR:DUR[type]);
+ transDur=opening?OPENING_DUR:(transRegrow?REGROW_DUR:DUR[type]+((type==='cloud'&&from==='name')?3.9:0)); // 名字→星云先融回树再散开
  transStart=now;busyUntil=now+transDur*1000;
  director.enterScene(type,{regrow:transRegrow,opening},transDur,from);
 
@@ -941,7 +941,7 @@ function setScene(type,opts={}){
    // 先局部聚集形成空间分布，再融合成星云（非直接冲中心）
    const clx=(seed<0.33?-2.1:(seed<0.66?0:2.1))+gauss()*0.9;
    mx=lerp(mx,clx,0.19);my=lerp(my,0.5+gauss()*1.05,0.17);
-   d1=0.55+grad+seed*0.3;dur1=2.1;
+   d1=0.55+grad+seed*0.3+(from==='name'?3.9:0);dur1=2.1; // 先等名字融回树，树才开始松动散成星云
    d2=d1+dur1+0.05+seed*0.35+detail*0.25;           // 漂浮后不久即融合，不在中途停顿堆积
    dur2=2.8;
    arc1Amt=0.2;arc2Amt=0.34;
@@ -1249,13 +1249,13 @@ function makeRibbon(phase,width,opacity,speed,amp,yOff,lag=0){
  m.userData.lag=lag;ribbonMats.push(m);
  const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;energyGroup.add(mesh);
 }
-makeRibbon(0,0.3,0.9,0.24,1,0,0);          // 主能量通道：最先生长抵达
-makeRibbon(2.7,0.2,0.55,0.36,0.6,0.16,0.1);  // 细亮丝随后
-makeRibbon(1.9,0.46,0.36,0.19,1.25,0.1,0.18);// 辅助丝绸带
-makeRibbon(3.8,0.46,0.34,0.29,0.8,-0.12,0.26);
-makeRibbon(5.4,0.66,0.17,0.15,1.5,0.05,0.34); // 外层薄纱最后
+makeRibbon(0,0.3,0.9,0.42,1,0,0);          // 主能量通道：最先生长抵达
+makeRibbon(2.7,0.2,0.55,0.58,0.6,0.16,0.1);  // 细亮丝随后
+makeRibbon(1.9,0.46,0.36,0.33,1.25,0.1,0.18);// 辅助丝绸带
+makeRibbon(3.8,0.46,0.34,0.48,0.8,-0.12,0.26);
+makeRibbon(5.4,0.66,0.17,0.27,1.5,0.05,0.34); // 外层薄纱最后
 // 光带内流动星尘（约 8% 香槟金）
-const ED=LOWQ?320:720;
+const ED=LOWQ?520:1500; // 通道流水粒子：密而连续，像水流一样通过
 const eGeo=new THREE.BufferGeometry();
 {
  const ep=new Float32Array(ED*3),ec=new Float32Array(ED*3),
@@ -1267,7 +1267,7 @@ const eGeo=new THREE.BufferGeometry();
    :(Math.random()<0.5?new THREE.Color().setHSL(0.55,0.15,rand(0.72,0.88))
                       :new THREE.Color().setHSL(rand(0.52,0.57),0.5,rand(0.58,0.78)));
   ec.set([c.r,c.g,c.b],i*3);
-  ez[i]=rand(0.21,0.66)*(gold?1.25:1);
+  ez[i]=rand(0.3,0.82)*(gold?1.25:1);
  }
  eGeo.setAttribute('position',new THREE.BufferAttribute(ep,3));
  eGeo.setAttribute('aColor',new THREE.BufferAttribute(ec,3));
@@ -1284,7 +1284,7 @@ const eMat=new THREE.ShaderMaterial({
   varying vec3 vColor;varying float vAlpha;
   uniform float uTime;uniform float uPixelRatio;uniform float uFade;uniform float uGrow;
   void main(){vColor=aColor;
-   float t=fract(aT+uTime*0.04*(0.65+aSeed*0.7));
+   float t=fract(aT+uTime*0.075*(0.65+aSeed*0.7)); // 流水速度：持续向名字流动
    float env=sin(3.14159*t);
    vec3 p=vec3(-1.55+t*3.05,
     0.85*(1.0-t)+0.18*t+sin(t*3.14159)*0.42+sin(t*9.4248+aSeed*6.2831)*0.15*env,
@@ -1303,7 +1303,7 @@ const eMat=new THREE.ShaderMaterial({
   varying vec3 vColor;varying float vAlpha;
   void main(){vec2 q=gl_PointCoord-0.5;float d=length(q);if(d>0.5)discard;
    float soft=exp(-d*d*16.0);
-   gl_FragColor=vec4(vColor,soft*0.58*vAlpha);}`});
+   gl_FragColor=vec4(vColor,soft*0.72*vAlpha);}`});
 const ePoints=new THREE.Points(eGeo,eMat);
 ePoints.frustumCulled=false;energyGroup.add(ePoints);
 // 核心光球（名字汇聚点）与星云核心辉光
@@ -1514,9 +1514,11 @@ function starKeyframes(elapsed,stable){
   const breathe=elapsed<1.5?Math.sin(elapsed*5.2)*0.07:Math.sin(elapsed*1.1)*0.035;
   return{pos:new THREE.Vector3(TREE_X,STAR_TOP_Y+breathe,0.1),amt:1};
  }
- if(state==='cloud'){ // 解体：星缓缓隐入星云（缩小上浮，不爆炸不闪烁）
-  const t=smooth(0.4,2.6,elapsed);
-  return{pos:new THREE.Vector3(lerp(TREE_X,-1.2,t),lerp(STAR_TOP_Y,3.4,t),0.1),amt:1-t};
+ if(state==='cloud'){ // 星自然消失：先守树顶等名字融回，再缓升向星云中心、缩小淡入星光
+  const base=transFrom==='name'?3.9:0.4;
+  if(elapsed<base)return{pos:new THREE.Vector3(TREE_X,STAR_TOP_Y,0.1),amt:1};
+  const t=smooth(base,base+3.6,elapsed);
+  return{pos:new THREE.Vector3(lerp(TREE_X,-0.4,t),STAR_TOP_Y+Math.sin(t*Math.PI)*0.55+t*0.7,0.1),amt:1-t*t*(3-2*t)};
  }
  // wish：星不在场，只剩祝福流光
  return{pos:new THREE.Vector3(-1.2,3.4,0.1),amt:0};
@@ -1537,8 +1539,14 @@ function cameraTarget(elapsed,stable){
   return{pos:new THREE.Vector3(lerp(TREE_X+0.4,0.1,t),0.95,lerp(bz-1.7,bz-0.2,t)),
          look:new THREE.Vector3(lerp(TREE_X,-0.05,t),0.05,0)};
  }
- if(state==='cloud') // 拉远，星云居中舒展
-  return{pos:new THREE.Vector3(0,1.15,bz+0.9),look:new THREE.Vector3(0,0.15,0)};
+ if(state==='cloud'){
+  if(transFrom==='name'&&elapsed<3.9){ // 先随名字融回，镜头回到圣诞树居中
+   const t=smooth(0.2,3.4,elapsed);
+   return{pos:new THREE.Vector3(lerp(0.1,TREE_X+0.4,t),0.95,lerp(bz-0.2,bz-1.7,t)),
+          look:new THREE.Vector3(lerp(-0.05,TREE_X,t),0.05,0)};
+  }
+  return{pos:new THREE.Vector3(0,1.15,bz+0.9),look:new THREE.Vector3(0,0.15,0)}; // 再拉远，星云居中舒展
+ }
  return{pos:new THREE.Vector3(0,0.8,bz-1.5),look:new THREE.Vector3(0,0.05,0)}; // wish 推近居中
 }
 
@@ -1560,7 +1568,8 @@ function phaseCaption(elapsed,stable){
   return'李雨锌 · 圣诞快乐';
  }
  if(state==='cloud'){
-  if(elapsed<2.6)return'树与名字缓缓松动';
+  if(transFrom==='name'&&elapsed<3.9)return'星光融回圣诞树';
+  if(elapsed<(transFrom==='name'?6.5:2.6))return'圣诞树缓缓松动';
   if(!stable)return'万千星尘 · 漂浮融合';
   return'银河星云 · 缓缓呼吸';
  }
@@ -1625,7 +1634,7 @@ function tick(){
  /* 第一→第二板块无缝交接：不调用 setScene、不重新捕获/分配树粒子；
     星落顶连接的最后约1.5秒特效层已重叠渐入，同一棵树原地锁定进入觉醒。 */
  const openingHandoff=state==='tree'&&transFrom==='idle'&&elapsed>=13.1;
- const awakenTarget=((state==='tree'&&(stable||openingHandoff||transFrom==='name'))||state==='name')?1:0; // 名字幕整树继续觉醒供能，不重组
+ const awakenTarget=((state==='tree'&&(stable||openingHandoff||transFrom==='name'))||state==='name'||(state==='cloud'&&transFrom==='name'&&elapsed<3.9))?1:0; // 名字幕整树继续觉醒供能，不重组
  awakenAmt+=(awakenTarget-awakenAmt)*Math.min(1,dt*(awakenTarget?0.3:1.0)); // 约5秒分阶段觉醒后进入稳定循环
  if(awakenAmt<0.001)awakenAmt=awakenTarget?awakenAmt:0;
  pUniforms.uAwaken.value=awakenAmt;
@@ -1657,7 +1666,7 @@ function tick(){
  /* 蓄能脉动窗口 */
  let charge=0;
  if(state==='name'&&elapsed<1.6)charge=Math.sin(Math.PI*clamp(elapsed/1.6,0,1));
- else if(state==='cloud'&&elapsed<1.1)charge=Math.sin(Math.PI*clamp(elapsed/1.1,0,1))*0.8;
+ else if(state==='cloud'){const cb=transFrom==='name'?3.9:0;if(elapsed>cb&&elapsed<cb+1.1)charge=Math.sin(Math.PI*clamp((elapsed-cb)/1.1,0,1))*0.8;}
  else if(state==='wish'&&elapsed<0.9)charge=Math.sin(Math.PI*clamp(elapsed/0.9,0,1))*0.7;
  else if(state==='tree'&&transFrom!=='idle'&&elapsed<1.1)charge=Math.sin(Math.PI*clamp(elapsed/1.1,0,1))*0.6;
  pUniforms.uCharge.value+=(charge-pUniforms.uCharge.value)*Math.min(1,dt*5);
@@ -1770,7 +1779,7 @@ function tick(){
  }
 
  /* 能量光带：名字场景 1.5–3.5s 生长，之后持续循环；离开时柔和收起 */
- const returning=state==='tree'&&transFrom==='name'&&!transRegrow;
+ const returning=(state==='tree'||state==='cloud')&&transFrom==='name'&&!transRegrow; // 切回树或去星云，都先融回圣诞树
  const energyTarget=((state==='name'&&elapsed>1.45)||(returning&&elapsed<3.4))?1:0;
  energyFade+=(energyTarget-energyFade)*Math.min(1,dt*(energyTarget?1.4:1.1));
  if(state==='name')energyGrow=smooth(1.5,3.5,elapsed);
@@ -1802,7 +1811,7 @@ function tick(){
  orbCore.material.opacity=orbShow*0.9;
  /* 星云核心辉光呼吸；祝福开场核心先变亮 */
  let cloudGlowK=0;
- if(state==='cloud')cloudGlowK=smooth(4.5,8,elapsed)*(0.34+0.07*Math.sin(t*0.45));
+ if(state==='cloud'){const gb=transFrom==='name'?3.9:0;cloudGlowK=smooth(gb+4.5,gb+8,elapsed)*(0.34+0.07*Math.sin(t*0.45));}
  else if(state==='wish'&&elapsed<2.2)cloudGlowK=Math.sin(Math.PI*clamp(elapsed/2.2,0,1))*0.5;
  cloudGlow.material.opacity+=(cloudGlowK-cloudGlow.material.opacity)*Math.min(1,dt*2.4);
  cloudGlow.scale.setScalar(4.6*(1+0.05*Math.sin(t*0.21)));
