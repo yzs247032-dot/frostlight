@@ -439,7 +439,7 @@ function animate(){
  mat.uniforms.uCloud.value+=(cloudTargetAmt-mat.uniforms.uCloud.value)*Math.min(1,dt*1.6);
  if(shockMesh&&shockT<1.15){shockT+=dt;const p=Math.min(1,shockT/1.15);shockMesh.scale.setScalar(.4+p*5.4);shockMesh.material.opacity=(1-p)*.32;shockMesh.visible=p<1;}
  const pos=geo.attributes.position.array,target=targetsByScene.current;
- const speed=state==='cloud'?.045:.065,tNow=(performance.now()-transT0)/1000;
+ const speed=state==='cloud'?.06:.095,tNow=(performance.now()-transT0)/1000;
  for(let i=0;i<N;i++){const j=i*3;const jitter=state==='cloud'?.025:.008;
   if(tNow<delayArr[i]){ // 延迟期：原地微漂，等待逐层脱离
    vel[j]*=.9;vel[j+1]*=.9;vel[j+2]*=.9;
@@ -457,14 +457,14 @@ function animate(){
   const dx=tx-pos[j],dy=ty-pos[j+1],dist=Math.hypot(dx,dy,target[j+2]-pos[j+2]);
   const prog=clamp(1-dist/startDist[i],0,1);
   // 弧线轨迹：垂直于直线方向的sin弧偏移，中途最大
-  const arc=Math.sin(prog*Math.PI)*(.35+seed[i]*.75),il=1/Math.max(.001,Math.hypot(dx,dy));
+  const arcFade=Math.max(0,1-(tNow-delayArr[i])/2.0),arc=Math.sin(prog*Math.PI)*(.35+seed[i]*.75)*arcFade*arcFade,il=1/Math.max(.001,Math.hypot(dx,dy));
   const ax=tx-dy*il*arc,ay=ty+dx*il*arc;
   vel[j]+=(ax-pos[j])*speed;vel[j+1]+=(ay-pos[j+1])*speed;vel[j+2]+=(tz-pos[j+2])*speed;
   if(state==='cloud'){ // 向心旋涡切向力，汇聚成旋转星云
    const rx=pos[j],ry=pos[j+1]-.2,rl=Math.max(.4,Math.hypot(rx,ry));
    vel[j]+=(-ry/rl)*.0035*(1-prog);vel[j+1]+=(rx/rl)*.0035*(1-prog);
   }
-  vel[j]*=.88;vel[j+1]*=.88;vel[j+2]*=.88;
+  vel[j]*=.85;vel[j+1]*=.85;vel[j+2]*=.85;
   pos[j]+=vel[j];pos[j+1]+=vel[j+1];pos[j+2]+=vel[j+2];
   speeds[i]=Math.min(1,Math.hypot(vel[j],vel[j+1],vel[j+2])*9);
  }
