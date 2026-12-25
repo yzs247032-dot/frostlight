@@ -141,13 +141,12 @@ geo.setAttribute('aSeed',new THREE.BufferAttribute(seed,1));
 geo.setAttribute('aSpeed',new THREE.BufferAttribute(speeds,1));
 const mat=new THREE.ShaderMaterial({
  transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
- uniforms:{uTime:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,PIXEL_CAP)},uGlow:{value:.75},uTree:{value:1},uName:{value:0},uCloud:{value:0},uCharge:{value:0},uIgnite:{value:-1}},
- vertexShader:`attribute float aSize; attribute vec3 aColor; attribute float aSeed; varying vec3 vColor; varying float vAlpha; uniform float uTime; uniform float uPixelRatio; uniform float uTree; uniform float uName; uniform float uCloud; uniform float uCharge; uniform float uIgnite; attribute float aSpeed; varying float vSpark;
+ uniforms:{uTime:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,PIXEL_CAP)},uGlow:{value:.75},uTree:{value:1},uName:{value:0},uCloud:{value:0},uCharge:{value:0},uIgnite:{value:-1},uTreeStable:{value:0}},
+ vertexShader:`attribute float aSize; attribute vec3 aColor; attribute float aSeed; varying vec3 vColor; varying float vAlpha; uniform float uTime; uniform float uPixelRatio; uniform float uTree; uniform float uName; uniform float uCloud; uniform float uCharge; uniform float uIgnite; uniform float uTreeStable; attribute float aSpeed; varying float vSpark;
  void main(){vColor=aColor; vec3 p=position;
   float treeMask=(1.0-smoothstep(-1.7,-1.0,p.x))*uTree;
-  // 约14%粒子绕树轴缓慢螺旋（星尘环绕，不散架）
-  float orbit=step(.86,aSeed)*treeMask;
-  float ang=uTime*.008*(.5+aSeed)*orbit;
+  // 稳定阶段整树缓慢3D展示：往复摆转±0.35rad（约90s一周期），生成/解体期uTreeStable=0无旋转
+  float ang=sin(uTime*.07)*.35*uTreeStable*treeMask;
   vec2 rel=vec2(p.x+3.45,p.z/.62); float ca=cos(ang),sa=sin(ang);
   rel=mat2(ca,-sa,sa,ca)*rel; p.x=-3.45+rel.x; p.z=rel.y*.62;
   float tw=.82+.18*sin(uTime*(.55+aSeed*.65)+aSeed*43.0);
@@ -170,7 +169,7 @@ const mat=new THREE.ShaderMaterial({
   tw+=nameMask*.1*sin(uTime*1.3+aSeed*61.0); // 外缘星尘闪烁增强
   // 星云核心辉光 + 呼吸（克制，不泛白）
   float cloudR2=pow(p.x/1.25,2.0)+pow((p.y-.2)/.75,2.0);
-  bright+=uCloud*(exp(-cloudR2*.55)*.46+.05*sin(uTime*.6+aSeed*20.0));
+  bright+=uCloud*(exp(-cloudR2*.55)*(.46+.13*sin(uTime*.45))+.05*sin(uTime*.6+aSeed*20.0));
   bright+=aSpeed*.52; // 拖尾近似：运动越快越亮
   // 蓄能/失稳：转换前置阶段原地脉动增亮+微抖（不瞬移不淡出）
   bright+=uCharge*(.26+.2*sin(uTime*4.5+aSeed*47.0));
@@ -287,14 +286,14 @@ function setScene(type){
    else d=.3+seed[i]*.4; // 树保持就位供能
   }else if(type==='cloud'){
    // 三阶段：失稳0.6s(蓄能微抖)→分层解构→旋涡融合
-   d+=1.0;
-   if(x<-1)d+=clamp((3.6-y)/7.2,0,1)*1.9; // 树顶→底逐层解构
-   else if(x>1){const ci=clamp(Math.floor((x-2.2)/.84),0,2);d+=ci*.5+clamp((x-2.2-ci*.84)/.84,0,1)*.6+seed[i]*.3;} // 名字逐段解体
+   d+=1.3;
+   if(x<-1)d+=clamp((3.6-y)/7.2,0,1)*2.6; // 树顶→底逐层解构
+   else if(x>1){const ci=clamp(Math.floor((x-2.2)/.84),0,2);d+=ci*.7+clamp((x-2.2-ci*.84)/.84,0,1)*.8+seed[i]*.35;} // 名字逐段解体
    else d+=seed[i]*.5;
   }else if(type==='wish'){
    // 星云→祝福：核心亮起+波纹后外围改向，逐字错峰沿笔画填充
    const ci=clamp(Math.floor((tx+2.28)/1.14),0,3),within=clamp((tx+2.28-ci*1.14)/1.14,0,1);
-   d+=.9+ci*.55+within*.6+clamp((.85-ty)/1.7,0,1)*.4+seed[i]*.25; // 星光之笔逐字描绘
+   d+=.9+ci*.55+within*.6+clamp((.85-ty)/1.7,0,1)*.4+seed[i]*.45+clamp(Math.hypot(tx,ty-.2)/4.2,0,1)*.5; // 星光之笔逐字描绘
   }
   const h1=(seed[i]*7.13)%1,h2=(seed[i]*13.7+phase[i])%1;
   d+=(h1-.5)*((type==='name'&&tx>1)?.24:.7); // 每粒子独立延迟抖动，避免整齐划一
@@ -535,6 +534,9 @@ addEventListener('pointermove',e=>{bgTX=(e.clientX/innerWidth-.5)*2;bgTY=(e.clie
 function animate(){
  requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.033);elapsed+=dt;mat.uniforms.uTime.value=elapsed;mat.uniforms.uTree.value+=(treeTargetAmt-mat.uniforms.uTree.value)*Math.min(1,dt*1.8);
  mat.uniforms.uCloud.value+=(cloudTargetAmt-mat.uniforms.uCloud.value)*Math.min(1,dt*1.6);
+ const tStable=(performance.now()-transT0)/1000;
+ const stableTarget=((state==='tree'&&tStable>6)||(state==='name'&&tStable>2.5))?1:0; // 生成期不转，稳定后渐入；转换开始渐出归零再解体
+ mat.uniforms.uTreeStable.value+=(stableTarget-mat.uniforms.uTreeStable.value)*Math.min(1,dt*.45);
  const tNow0=(performance.now()-transT0)/1000;
  for(let qi=shockQueue.length-1;qi>=0;qi--){const q=shockQueue[qi];if(tNow0>=q.at){shockQueue.splice(qi,1);
   const m=shockT>=2.2?shockMesh:shockMesh2;m.position.set(q.x,q.y,.6);
@@ -546,12 +548,16 @@ function animate(){
  // 全树点亮波：星落树顶(t≈3.85s)后亮带上扫
  mat.uniforms.uIgnite.value=(transType==='tree'&&tNow0>5.2&&tNow0<6.8)?(tNow0-5.2)/1.6:-1;
  const pos=geo.attributes.position.array,target=targetsByScene.current;
- const speed=state==='cloud'?.036:.057,tNow=(performance.now()-transT0)/1000;
+ const speed=state==='cloud'?.03:.057,tNow=(performance.now()-transT0)/1000;
+ const cloudMorph=state==='cloud'?clamp((tNow-4)/4,0,1)*mat.uniforms.uCloud.value:0; // 星云稳定后才舒展收缩，连续不跳变
+ const morphX=1+Math.sin(elapsed*.09)*.12*cloudMorph,morphY=1+Math.cos(elapsed*.07)*.06*cloudMorph;
  for(let i=0;i<N;i++){const j=i*3;const jitter=state==='cloud'?.025:.008;
   if(tNow<delayArr[i]){ // 延迟期：原地微漂，等待逐层脱离
    vel[j]*=.92;vel[j+1]*=.92;vel[j+2]*=.92;
    pos[j]+=vel[j]+Math.sin(elapsed*.8+phase[i])*.0012;
    pos[j+1]+=vel[j+1]+Math.cos(elapsed*.65+phase[i])*.0012;
+   if(state==='cloud'&&tNow>1.2){const gd=(seed[i]*29.3+phase[i]*2.1)%1; // 松动后先在原空间漂浮：上飘/侧滑/停留
+    if(gd<.35)pos[j+1]+=.0011;else if(gd<.6)pos[j]+=(seed[i]<.5?-1:1)*.0009;}
    if(state==='name'&&target[j]>1){ // 名字粒子藏在能量生长前锋之后：蓄能期停在树侧，随光丝生长缓缓右移汇聚
     const front=-1.6+clamp((tNow-1.5)/2.0,0,1)*3.3;
     const wx=Math.min(1.55-seed[i]*.7,front-.25-seed[i]*.9),wy=.55-seed[i]*.8+Math.sin(elapsed*.7+phase[i])*.14;
@@ -564,7 +570,7 @@ function animate(){
    const rr=Math.hypot(tx/1.18,(ty-.2)/.5);
    cloudSpin[i]+=dt*.045/(1+rr*.85);
    const ca=Math.cos(cloudSpin[i]),sa=Math.sin(cloudSpin[i]),dx=tx,dy=ty-.2;
-   tx=dx*ca-dy*sa*2.36;ty=.2+(dx*sa*.42+dy*ca);
+   tx=(dx*ca-dy*sa*2.36)*morphX;ty=.2+(dx*sa*.42+dy*ca)*morphY;
   }
   // 树枝叶舒展摆动：抵达后按层相位轻摆，像正在生长呼吸
   if((state==='tree'||state==='name')&&tx<-1){const lp=ty*1.35+phase[i]*.3;
@@ -584,7 +590,7 @@ function animate(){
   let force=speed*easeF*spdCoef*nearF;
   // 消散分化：进星云初期按群上飘/侧滑/弧线汇聚/停留后离开
   let driftX=0,driftY=0;const age=tNow-delayArr[i];
-  if(state==='cloud'&&age<1.8){const g=hh3,fade=1-age/1.8;
+  if(state==='cloud'&&age<2.6){const g=hh3,fade=1-age/2.6;
    if(g<.3)driftY=.0016*fade; // 缓慢向上飘
    else if(g<.55)driftX=(hh1<.5?-1:1)*.0014*fade; // 轻轻侧滑
    else if(g<.85){driftX=-dy*il*.0012*fade;driftY=dx*il*.0012*fade;} // 细弧飘向星云
