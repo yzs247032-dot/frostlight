@@ -559,15 +559,17 @@ const pMat=new THREE.ShaderMaterial({
   if(aGroup<0.5){
    float pulseY=3.7-fract(uTime/7.0)*7.8;
    float downWave=exp(-pow((p.y-pulseY)/0.55,2.0));
-   bright+=downWave*(0.3*uTreeAmt+0.55*uAwaken); // 能量觉醒：光沿轮廓自上而下传递
-   vColor=mix(vColor,vec3(1.0,0.85,0.55),downWave*0.38*uAwaken);
+   float awDown=smoothstep(0.12,0.42,uAwaken);
+   bright+=downWave*(0.3*uTreeAmt+0.7*awDown); // 能量觉醒：光沿轮廓自上而下传递
+   vColor=mix(vColor,vec3(1.0,0.83,0.48),downWave*0.52*awDown);
    float vein=pow(0.5+0.5*sin(atan(p.z,p.x-(${TREE_X.toFixed(2)}))*5.0-p.y*3.4+uTime*0.8),6.0);
    bright+=vein*(0.2*uTreeAmt+0.3*uAwaken);
    // 装饰灯（香槟金粒子）按高度相位自上而下依次点亮
    float goldM=smoothstep(0.22,0.5,aColor.r-aColor.b);
    float decor=goldM*pow(0.5+0.5*sin(uTime*1.15+p.y*1.2+aSeed*6.283),3.0);
-   bright+=decor*1.1*uAwaken;
-   vColor=mix(vColor,vec3(1.0,0.82,0.5),decor*0.5*uAwaken);
+   float awDecor=smoothstep(0.32,0.62,uAwaken);
+   bright+=decor*1.55*awDecor;
+   vColor=mix(vColor,vec3(1.0,0.8,0.42),decor*0.65*awDecor);
   }
   if(aGroup>0.5&&aGroup<1.5){
    float waveX=1.7+fract(uTime/5.5)*3.4;
@@ -1115,27 +1117,28 @@ lakeMotes.frustumCulled=false;scene.add(lakeMotes);
 let awakenAmt=0,awakenRippleT=0;
 const awakenGroup=new THREE.Group();scene.add(awakenGroup);
 const awakenUniforms={uTime:{value:0},uAwaken:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,PIXEL_CAP)}};
-function awakenPoints(count,vertexBody){
+function awakenPoints(count,vertexBody,phaseStart=0){
  const seed=new Float32Array(count),pos=new Float32Array(count*3);
  for(let i=0;i<count;i++)seed[i]=Math.random();
  const g=new THREE.BufferGeometry();
  g.setAttribute('position',new THREE.BufferAttribute(pos,3));
  g.setAttribute('aSeed',new THREE.BufferAttribute(seed,1));
  const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
-  uniforms:awakenUniforms,
-  vertexShader:`attribute float aSeed;uniform float uTime;uniform float uAwaken;uniform float uPixelRatio;
+  uniforms:{uTime:awakenUniforms.uTime,uAwaken:awakenUniforms.uAwaken,
+   uPixelRatio:awakenUniforms.uPixelRatio,uPhase:{value:phaseStart}},
+  vertexShader:`attribute float aSeed;uniform float uTime;uniform float uAwaken;uniform float uPixelRatio;uniform float uPhase;
    varying float vA;varying float vSeed;
    void main(){vSeed=aSeed;vec3 p;float a;float sz;
    ${vertexBody}
-   vA=a*uAwaken;
+   vA=a*smoothstep(uPhase,uPhase+0.28,uAwaken); // 分阶段觉醒：根部上行→光环→树冠金尘
    vec4 mv=modelViewMatrix*vec4(p,1.0);
    gl_Position=projectionMatrix*mv;
-   gl_PointSize=sz*uPixelRatio*(42.0/max(1.0,-mv.z));}`,
+   gl_PointSize=sz*uPixelRatio*(50.0/max(1.0,-mv.z));}`,
   fragmentShader:`varying float vA;varying float vSeed;
    void main(){vec2 q=gl_PointCoord-0.5;float d=length(q);if(d>0.5)discard;
     float core=smoothstep(0.5,0.05,d);
     vec3 col=mix(vec3(1.0,0.83,0.52),vec3(0.85,0.93,1.0),step(0.82,fract(vSeed*7.7)));
-    gl_FragColor=vec4(col,core*0.5*vA);}`});
+    gl_FragColor=vec4(col,core*0.72*vA);}`});
  const pts=new THREE.Points(g,m);pts.frustumCulled=false;awakenGroup.add(pts);return pts;
 }
 // 根部能量沿树干上升、到枝层自然外散（金色细点，速度/大小各异）
@@ -1147,7 +1150,7 @@ awakenPoints(LOWQ?90:190,`
  float ang=aSeed*39.7+k*1.25;
  p=vec3(${TREE_X.toFixed(2)}+cos(ang)*rr,y,sin(ang)*rr*0.78);
  a=sin(3.14159*k)*(0.3+0.7*fract(aSeed*3.1));
- sz=0.65+fract(aSeed*5.9)*1.05;`);
+ sz=0.8+fract(aSeed*5.9)*1.25;`,0.45);
 // 树冠金色星尘飘散（大小/景深/透明/速度差异，不遮主体）
 awakenPoints(LOWQ?70:150,`
  float ang=aSeed*43.7+uTime*(0.03+fract(aSeed*3.3)*0.05);
@@ -1155,23 +1158,23 @@ awakenPoints(LOWQ?70:150,`
  float y=1.1+fract(aSeed*6.7)*3.1+sin(uTime*(0.35+fract(aSeed*4.1)*0.4)+aSeed*31.0)*0.16;
  p=vec3(${TREE_X.toFixed(2)}+cos(ang)*rr,y,sin(ang)*rr*0.72+(fract(aSeed*11.3)-0.5)*1.6);
  a=pow(0.5+0.5*sin(uTime*(0.7+fract(aSeed*8.9)*0.9)+aSeed*53.0),2.0)*(0.25+0.75*fract(aSeed*2.7));
- sz=0.5+fract(aSeed*12.3)*1.5;`);
+ sz=0.65+fract(aSeed*12.3)*1.7;`,0.68);
 // 外围多层环绕光带：倾斜光环 + 角向流动虚光，方向明确
 const awakenRings=[];
 function makeAwakenRing(radius,width,y,tilt,speed,base){
  const m=new THREE.Mesh(new THREE.RingGeometry(radius-width,radius,160),
   new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
    uniforms:{uTime:awakenUniforms.uTime,uAwaken:awakenUniforms.uAwaken,
-    uR0:{value:radius-width},uR1:{value:radius},uSpeed:{value:speed},uBase:{value:base}},
+    uR0:{value:radius-width},uR1:{value:radius},uSpeed:{value:speed},uBase:{value:base},uPhase:{value:0.55}},
    vertexShader:`varying vec2 vP;void main(){vP=position.xy;
     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-   fragmentShader:`varying vec2 vP;uniform float uTime;uniform float uAwaken;
+   fragmentShader:`varying vec2 vP;uniform float uTime;uniform float uAwaken;uniform float uPhase;
     uniform float uR0;uniform float uR1;uniform float uSpeed;uniform float uBase;
     void main(){float r=length(vP);float ang=atan(vP.y,vP.x);
      float edge=smoothstep(uR0,uR0+(uR1-uR0)*0.45,r)*smoothstep(uR1,uR1-(uR1-uR0)*0.45,r);
      float flow=pow(0.5+0.5*sin(ang*3.0-uTime*uSpeed),2.2);
      vec3 col=mix(vec3(0.72,0.88,1.0),vec3(1.0,0.85,0.55),flow*0.65);
-     gl_FragColor=vec4(col,edge*(0.16+0.5*flow)*uBase*uAwaken);}`}));
+     gl_FragColor=vec4(col,edge*(0.2+0.62*flow)*uBase*smoothstep(uPhase,uPhase+0.3,uAwaken));}`}));
  m.rotation.x=-Math.PI/2+tilt;m.position.set(TREE_X,y,0);
  awakenGroup.add(m);awakenRings.push(m);return m;
 }
@@ -1484,7 +1487,7 @@ function phaseCaption(elapsed,stable){
   if(elapsed<7.8)return'星尘洒落湖面';
   if(elapsed<13.0)return'圣诞树正在生长';
   if(!stable)return'星落树顶 · 全树点亮';
-  return'圣诞树 · 星光长明';
+  return'圣诞树 · 能量觉醒';
  }
  if(state==='name'){
   if(elapsed<1.5)return'圣诞树正在蓄能';
@@ -1503,7 +1506,7 @@ function phaseCaption(elapsed,stable){
   if(!stable)return'一笔一画 · 书写祝福';
   return'天天开心 · 愿祝福常伴';
  }
- if(state==='tree')return stable?'圣诞树 · 星光长明':(transRegrow?'星光重聚 · 圣诞树重生':'星光归位 · 圣诞树');
+ if(state==='tree')return stable?'圣诞树 · 能量觉醒':(transRegrow?'星光重聚 · 圣诞树重生':'星光归位 · 圣诞树');
  return $('#caption').textContent;
 }
 
@@ -1513,8 +1516,8 @@ $('#start').addEventListener('click',()=>{
  $('#intro').classList.add('hide');
  rippleFired1=rippleFired2=rippleEcho1=rippleEcho2=false;
  setScene('tree',{opening:true});
- // 树生成后约 16 秒自动切到名字（用户操作后取消）
- director.scheduleAuto('name',17.8); // 开场14.6s完成，留约3.2s欣赏后自动切名字（导演统一调度，用户操作取消）
+ // 第二板块：第一板块成形的树原地锁定进入能量觉醒稳定循环，
+ // 不自动进入名字幕、不重新生成/重组圣诞树；只有用户主动操作才切换。
 });
 document.querySelectorAll('[data-scene]').forEach(b=>
  b.addEventListener('click',()=>{if(started)userGo(b.dataset.scene);}));
@@ -1557,7 +1560,7 @@ function tick(){
  pUniforms.uElapsed.value=started?elapsed:99;
  /* 第二板块能量觉醒：树稳定后特效层渐入，衔接名字幕柔和衰减，不跳变 */
  const awakenTarget=(stable&&state==='tree')?1:0;
- awakenAmt+=(awakenTarget-awakenAmt)*Math.min(1,dt*(awakenTarget?0.75:1.0));
+ awakenAmt+=(awakenTarget-awakenAmt)*Math.min(1,dt*(awakenTarget?0.42:1.0)); // 约5秒分阶段觉醒后进入稳定循环
  if(awakenAmt<0.001)awakenAmt=awakenTarget?awakenAmt:0;
  pUniforms.uAwaken.value=awakenAmt;
  awakenUniforms.uTime.value=t;awakenUniforms.uAwaken.value=awakenAmt;
