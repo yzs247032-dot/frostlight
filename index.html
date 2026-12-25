@@ -517,7 +517,7 @@ const pMat=new THREE.ShaderMaterial({
   }
   float settled=step(0.999,t2);
   // 稳定期极轻的呼吸漂浮（文字组更克制，保证笔画清晰）
-  float idleAmp=0.008*(1.0-uAwaken); // 第二板块交接：树粒子位置冻结，只亮不移
+  float idleAmp=0.008; // 第二板块保留树呼吸动态，但不拆解/重组
   if(aGroup>0.5&&aGroup<1.5)idleAmp=0.009;
   if(aGroup>1.5&&aGroup<2.5)idleAmp=0.032;
   if(aGroup>2.5)idleAmp=0.009;
@@ -781,7 +781,7 @@ function capturePositions(now){
    const t2v=clamp((elapsed-d2)/Math.max(dur2,0.001),0,1);
    const settled=t2v>=0.999?1:0;
    const g=cur.group[i];
-   const idleAmp=g<0.5?0.008*(1-awakenAmt):((g>1.5&&g<2.5)?0.032:0.009); // 镜像 shader：觉醒后树位置冻结
+   const idleAmp=g<0.5?0.008:((g>1.5&&g<2.5)?0.032:0.009); // 镜像 shader：保留树呼吸
    x+=Math.sin(tt*0.5+sd*43)*idleAmp*settled;
    y+=Math.cos(tt*0.42+sd*61)*idleAmp*0.8*settled;
    const transit=(1-settled)*(elapsed>=d1?1:0);
@@ -1574,9 +1574,9 @@ function tick(){
  }
 
  /* 稳定期自主运动：树摆转 / 星云差速旋转与呼吸（转换时已在 setScene 归零） */
- if(state==='tree')swayAmt=Math.max(0,swayAmt-dt/1.5); // 第二板块树坐标锁定：不摆转、不旋转、不重组
+ if(stable&&state==='tree'&&!REDUCED)swayAmt=Math.min(1,swayAmt+dt/3); // 第二板块保留极微摆转动态，整树一体运动、不重组
  else if(state==='name')swayAmt=Math.max(0,swayAmt-dt/2.2);
- else swayAmt=0;
+ else if(state!=='tree')swayAmt=0;
  pUniforms.uSway.value=swayAmt;
  if(stable&&state==='cloud'){
   nebAmt=Math.min(1,nebAmt+dt/2.5);
