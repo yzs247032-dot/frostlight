@@ -657,7 +657,7 @@ const PARTICLE_GROUPS={
  treeTrunk:'aGroup=0 且 radial=0,order<0.3',
  treeBranches:'aGroup=0 枝叶层',
  treeDecorations:'aGroup=0 大光点/枝端冰晶（最后补全）',
- energyStreams:'ribbonMats+流动粒子+电弧（名字幕）',
+ energyStreams:'ribbonMats+流动粒子（名字幕，无电弧）',
  nameStrokes:'aGroup=1（李雨锌笔画序）',
  nebulaCore:'aGroup=2 核心层',nebulaFlow:'aGroup=2 螺旋臂',nebulaDust:'aGroup=2 外围晕',
  wishStrokes:'aGroup=3（天天开心笔画序）',
@@ -1190,7 +1190,7 @@ makeAwakenRing(2.35,0.12,1.55,0.2,0.66,0.85);
 const HALO_BLUE=new THREE.Color(0xffffff),HALO_GOLD=new THREE.Color(0xffd98f),LAKE_BLUE=new THREE.Color(0xbfe6ff),LAKE_GOLD=new THREE.Color(0xffe2ae);
 
 /* ================================================================
-   能量光带：5 条 ribbon shader 丝绸光带 + 流动星尘 + 细微电弧 + 波纹环
+   能量光带：5 条 ribbon shader 丝绸光带 + 流动星尘（无电弧、无硬环、无方块分段）
    仅名字场景；uGrow 裁剪实现光丝自树向右生长，流动星尘不越过生长前锋。
    ================================================================ */
 const energyGroup=new THREE.Group();scene.add(energyGroup);
@@ -1235,24 +1235,24 @@ function makeRibbon(phase,width,opacity,speed,amp,yOff,lag=0){
    uniform float uSpeed;uniform float uFade;uniform float uGrow;
    void main(){
     float edge=sin(vUv.y*3.14159);
-    float core=pow(edge,3.0);
-    float f=vUv.x*9.0-uTime*uSpeed+uPhase;
-    float flow=0.55+0.26*sin(f*6.2831)+0.2*sin(f*15.7+1.7)+0.12*sin(f*31.4+vUv.y*9.0);
+    float core=pow(edge,2.2);
+    float f=vUv.x*3.0-uTime*uSpeed+uPhase;
+    float flow=0.84+0.11*sin(f*6.2831)+0.05*sin(f*11.0+1.7); // 连续丝绸流动，无方块分段
     // 生长前锋柔和裁剪：光丝逐条向右生长，未长到之处完全空白
     float ends=smoothstep(0.0,0.12,vUv.x)*smoothstep(1.0,0.88,vUv.x)
               *smoothstep(uGrow,uGrow-0.2,vUv.x);
     vec3 col=mix(vec3(0.35,0.72,1.0),vec3(0.96,0.99,1.0),core);
-    float a=(core*0.46+edge*0.15)*clamp(flow,0.15,1.1)*ends*uOpacity*uFade;
+    float a=(core*0.34+edge*0.13)*clamp(flow,0.55,1.05)*ends*uOpacity*uFade;
     gl_FragColor=vec4(col,a);
    }`});
  m.userData.lag=lag;ribbonMats.push(m);
  const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;energyGroup.add(mesh);
 }
-makeRibbon(0,0.36,0.95,0.24,1,0,0);          // 主能量通道：最先生长抵达
+makeRibbon(0,0.3,0.9,0.24,1,0,0);          // 主能量通道：最先生长抵达
 makeRibbon(2.7,0.2,0.55,0.36,0.6,0.16,0.1);  // 细亮丝随后
-makeRibbon(1.9,0.54,0.4,0.19,1.25,0.1,0.18);// 辅助丝绸带
+makeRibbon(1.9,0.46,0.36,0.19,1.25,0.1,0.18);// 辅助丝绸带
 makeRibbon(3.8,0.46,0.34,0.29,0.8,-0.12,0.26);
-makeRibbon(5.4,0.78,0.2,0.15,1.5,0.05,0.34); // 外层薄纱最后
+makeRibbon(5.4,0.66,0.17,0.15,1.5,0.05,0.34); // 外层薄纱最后
 // 光带内流动星尘（约 8% 香槟金）
 const ED=LOWQ?320:720;
 const eGeo=new THREE.BufferGeometry();
@@ -1301,28 +1301,10 @@ const eMat=new THREE.ShaderMaterial({
  fragmentShader:`
   varying vec3 vColor;varying float vAlpha;
   void main(){vec2 q=gl_PointCoord-0.5;float d=length(q);if(d>0.5)discard;
-   float core=smoothstep(0.5,0.05,d);float halo=exp(-d*14.0)*0.2;
-   gl_FragColor=vec4(vColor,(core*0.5+halo)*vAlpha);}`});
+   float soft=exp(-d*d*16.0);
+   gl_FragColor=vec4(vColor,soft*0.58*vAlpha);}`});
 const ePoints=new THREE.Points(eGeo,eMat);
 ePoints.frustumCulled=false;energyGroup.add(ePoints);
-// 细微电弧：3 条沿路径的小幅抖动折线（低档关闭）
-const arcs=[];
-if(!LOWQ)for(let k=0;k<3;k++){
- const AP=42,ag=new THREE.BufferGeometry();
- ag.setAttribute('position',new THREE.BufferAttribute(new Float32Array(AP*3),3));
- const arc=new THREE.Line(ag,new THREE.LineBasicMaterial({color:0x9fe4ff,transparent:true,
-  opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
- arc.frustumCulled=false;arc.userData={phase:k*2.1,points:AP};
- energyGroup.add(arc);arcs.push(arc);
-}
-// 沿光带的空间波纹环
-const pathRipples=[];
-for(let k=0;k<4;k++){
- const m=new THREE.Mesh(new THREE.RingGeometry(0.92,1.0,48),
-  new THREE.MeshBasicMaterial({color:0xa8e2ff,transparent:true,opacity:0,
-   side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));
- m.userData.phase=k/4;energyGroup.add(m);pathRipples.push(m);
-}
 // 核心光球（名字汇聚点）与星云核心辉光
 const orbSprite=makeGlowSprite(0.1,0);orbSprite.position.copy(ORB);scene.add(orbSprite);
 const orbCore=new THREE.Mesh(new THREE.SphereGeometry(0.09,18,14),
@@ -1464,8 +1446,8 @@ let nameFade=0;
   fragmentShader:`
    varying vec3 vColor;varying float vAlpha;
    void main(){vec2 q=gl_PointCoord-0.5;float d=length(q);if(d>0.5)discard;
-    float core=smoothstep(0.5,0.05,d);float halo=exp(-d*15.0)*0.2;
-    gl_FragColor=vec4(vColor,(core*0.37+halo*0.8)*vAlpha*0.78);}`});
+    float soft=exp(-d*d*15.0);
+    gl_FragColor=vec4(vColor,soft*0.5*vAlpha);}`});
  const pts=new THREE.Points(g,m);pts.frustumCulled=false;scene.add(pts);
 }
 
@@ -1795,25 +1777,6 @@ function tick(){
  nameUniforms.uTime.value=t;
  nameUniforms.uNameT.value=state==='name'?elapsed:99;
  nameUniforms.uNameFade.value=nameFade;
- for(const arc of arcs){ // 电弧：沿路径小幅随机抖动，低透明
-  const pos=arc.geometry.attributes.position;
-  for(let i=0;i<arc.userData.points;i++){
-   const tt=i/(arc.userData.points-1);
-   const c=energyPoint(tt,arc.userData.phase,0.8);
-   const env=Math.sin(Math.PI*tt);
-   pos.setXYZ(i,c.x+gauss()*0.05*env,c.y+gauss()*0.07*env,c.z+gauss()*0.05*env);
-  }
-  pos.needsUpdate=true;
-  arc.material.opacity=energyFade*energyGrow*(0.1+0.14*Math.max(0,Math.sin(t*7+arc.userData.phase*9)));
- }
- for(const m of pathRipples){
-  const k=(t*0.14+m.userData.phase)%1;
-  const c=energyPoint(0.15+k*0.75,0,1);
-  m.position.copy(c);
-  const s=0.14+k*0.5;
-  m.scale.set(s,s,1);
-  m.material.opacity=energyFade*energyGrow*0.22*(1-k)*smooth(0,0.15,k);
- }
  /* 核心光球：3.5–5s 汇聚变亮，5–7s 随描绘收小，稳定后留一颗柔光 */
  let orbK=0;
  if(state==='name'){
