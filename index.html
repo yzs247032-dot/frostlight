@@ -1096,7 +1096,7 @@ const starGroup=new THREE.Group();scene.add(starGroup);
   new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0.65,
    blending:THREE.AdditiveBlending,depthWrite:false})); // 切面棱线，强化 3D 冰晶厚度感
  const starLight=new THREE.PointLight(0xffd9ec,2.2,7,1.6);starGroup.add(starLight); // 星光真实照亮周围
- starGroup.add(outer,inner,core,halo,ring,dust,edges);
+ starGroup.add(outer,inner,halo,ring,dust,edges); // 去掉五角星中间白色圆
  starGroup.userData={outer,inner,core,halo,ring,dust,edges};
  starGroup.position.set(TREE_X+2.6,6.4,-2.5);
  starGroup.scale.setScalar(0.001);
@@ -1218,9 +1218,9 @@ function makeAwakenRing(radius,width,y,tilt,speed,base){
  m.rotation.x=-Math.PI/2+tilt;m.position.set(TREE_X,y,0);
  awakenGroup.add(m);awakenRings.push(m);return m;
 }
-makeAwakenRing(3.55,0.18,-1.9,0.16,0.55,1.15);
-makeAwakenRing(3.0,0.14,-0.15,-0.12,0.42,0.98);
-makeAwakenRing(2.35,0.12,1.55,0.2,0.66,0.85);
+makeAwakenRing(3.15,0.13,-1.9,0.16,0.55,0.8);
+makeAwakenRing(2.7,0.1,-0.15,-0.12,0.42,0.7);
+makeAwakenRing(2.1,0.09,1.55,0.2,0.66,0.6);
 const HALO_BLUE=new THREE.Color(0xffffff),HALO_GOLD=new THREE.Color(0xffd98f),LAKE_BLUE=new THREE.Color(0xbfe6ff),LAKE_GOLD=new THREE.Color(0xffe2ae);
 
 /* ================================================================
@@ -1666,7 +1666,7 @@ sceneEl.addEventListener('pointermove',e=>{
 });
 const endPtr=e=>{orbitPtrs.delete(e.pointerId);if(orbitPtrs.size<2)pinchDist=0;};
 sceneEl.addEventListener('pointerup',endPtr);sceneEl.addEventListener('pointercancel',endPtr);
-sceneEl.addEventListener('wheel',e=>{e.preventDefault();userZoom=Math.max(0.55,Math.min(1.9,userZoom*(e.deltaY>0?1.08:0.93)));},{passive:false});
+sceneEl.addEventListener('wheel',e=>{e.preventDefault();userZoom=Math.max(0.55,Math.min(1.9,userZoom*(e.deltaY>0?1.04:0.965)));},{passive:false});
 sceneEl.addEventListener('dblclick',()=>{userYaw=0;userPitch=0;userZoom=1;}); // 双击回正
 // 背景视差（鼠标/触摸轻移，克制）
 addEventListener('pointermove',e=>{
