@@ -1657,8 +1657,8 @@ sceneEl.addEventListener('pointermove',e=>{
  if(!orbitPtrs.has(e.pointerId))return;
  const prev=orbitPtrs.get(e.pointerId);orbitPtrs.set(e.pointerId,[e.clientX,e.clientY]);
  if(orbitPtrs.size===1){
-  userYaw+=(e.clientX-prev[0])*0.005;
-  userPitch=Math.max(-0.7,Math.min(0.7,userPitch+(e.clientY-prev[1])*0.004));
+  userYaw=Math.max(-1.05,Math.min(1.05,userYaw+(e.clientX-prev[0])*0.005)); // 限幅防转到极侧面压成细线
+  userPitch=Math.max(-0.42,Math.min(0.42,userPitch+(e.clientY-prev[1])*0.004)); // 限幅防背景露黑边
  }else if(orbitPtrs.size===2){
   const pts=[...orbitPtrs.values()],d=Math.hypot(pts[0][0]-pts[1][0],pts[0][1]-pts[1][1]);
   if(pinchDist>0)userZoom=Math.max(0.55,Math.min(1.9,userZoom*pinchDist/d));
