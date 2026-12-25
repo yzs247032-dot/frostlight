@@ -296,7 +296,10 @@ function setScene(type){
    const ci=clamp(Math.floor((tx+2.28)/1.14),0,3),within=clamp((tx+2.28-ci*1.14)/1.14,0,1);
    d+=.9+ci*.55+within*.6+clamp((.85-ty)/1.7,0,1)*.4+seed[i]*.25; // 星光之笔逐字描绘
   }
-  delayArr[i]=d;
+  const h1=(seed[i]*7.13)%1,h2=(seed[i]*13.7+phase[i])%1;
+  d+=(h1-.5)*((type==='name'&&tx>1)?.24:.7); // 每粒子独立延迟抖动，避免整齐划一
+  if(h2>.9)d+=(type==='name'&&tx>1)?.18:.55; // 约10%短暂停留再出发
+  delayArr[i]=Math.max(.05,d);
   startDist[i]=Math.max(.4,Math.hypot(tx-x,ty-y,tz-pos[j+2]));
  }
  targetsByScene.current=target.slice();
@@ -344,7 +347,7 @@ function makeRibbon(phase,width,opacity,speed,amp,yOff){
  g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setIndex(idx);
  const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
   uniforms:{uTime:{value:0},uPhase:{value:phase},uOpacity:{value:opacity},uSpeed:{value:speed},uFade:{value:0},uGrow:{value:0}},
-  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  vertexShader:`varying vec2 vUv;uniform float uTime;uniform float uPhase;void main(){vUv=uv;vec3 p=position;p.y+=sin(uv.x*6.0-uTime*.65+uPhase)*.055*sin(3.14159*uv.x);p.z+=cos(uv.x*4.5-uTime*.5+uPhase)*.04*sin(3.14159*uv.x);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}`,
   fragmentShader:`varying vec2 vUv;uniform float uTime;uniform float uPhase;uniform float uOpacity;uniform float uSpeed;uniform float uFade;uniform float uGrow;
   void main(){
    float edge=sin(vUv.y*3.14159);
@@ -556,27 +559,49 @@ function animate(){
    if(transFrom==='wish'&&state==='tree'&&tNow>.45){pos[j]+=pos[j]*.0016;pos[j+1]+=(pos[j+1]-.1)*.0016;} // 笔画松散外扩成能量场
    pos[j+2]+=vel[j+2];speeds[i]*=.9;continue;
   }
-  let tx=target[j],ty=target[j+1],tz=target[j+2]+Math.sin(elapsed*1.2+phase[i]+2)*jitter;
+  let tx=target[j],ty=target[j+1],tz=target[j+2]+Math.sin(elapsed*1.2+phase[i]+2)*jitter*(state==='cloud'?1+Math.min(1.6,Math.hypot(tx,ty-.2)*.35):1);
   if(state==='cloud'){ // 差速旋转：内快外慢，目标点绕星云中心转动
    const rr=Math.hypot(tx/1.18,(ty-.2)/.5);
    cloudSpin[i]+=dt*.136/(1+rr*.85);
    const ca=Math.cos(cloudSpin[i]),sa=Math.sin(cloudSpin[i]),dx=tx,dy=ty-.2;
    tx=dx*ca-dy*sa*2.36;ty=.2+(dx*sa*.42+dy*ca);
   }
+  // 树枝叶舒展摆动：抵达后按层相位轻摆，像正在生长呼吸
+  if((state==='tree'||state==='name')&&tx<-1){const lp=ty*1.35+phase[i]*.3;
+   tx+=Math.sin(elapsed*.62+lp)*.032;ty+=Math.cos(elapsed*.5+lp)*.016;}
   const dx=tx-pos[j],dy=ty-pos[j+1],dist=Math.hypot(dx,dy,target[j+2]-pos[j+2]);
   const prog=clamp(1-dist/startDist[i],0,1);
-  // 弧线轨迹：垂直于直线方向的sin弧偏移，中途最大
-  const arcFade=Math.max(0,1-(tNow-delayArr[i])/3.2),arc=Math.sin(prog*Math.PI)*(.18+seed[i]*.38)*arcFade*arcFade,il=1/Math.max(.001,Math.hypot(dx,dy));
+  // 每粒子独立性格：速度/弧向/阻尼各异，灵动不机械
+  const hh1=(seed[i]*7.13)%1,hh2=(seed[i]*13.7+phase[i])%1,hh3=(seed[i]*29.3+phase[i]*2.1)%1;
+  const spdCoef=.7+hh1*.7; // 速度系数0.7-1.4
+  const damp=hh2<.15?.93:(hh2<.4?.845:.88); // 15%轻微过冲回弹，25%慢靠近，其余柔和
+  // 弧线轨迹：方向/幅度随机，中途最大、抵达归零
+  const arcFade=Math.max(0,1-(tNow-delayArr[i])/3.2);
+  const arc=Math.sin(prog*Math.PI)*(.12+hh3*.5)*(hh1<.5?-1:1)*arcFade*arcFade,il=1/Math.max(.001,Math.hypot(dx,dy));
   const ax=tx-dy*il*arc,ay=ty+dx*il*arc;
   const easeF=.38+.9*Math.sin(Math.PI*clamp(prog,0,1)); // 缓动：慢启动→加速→慢抵达
-  vel[j]+=(ax-pos[j])*speed*easeF+Math.sin(elapsed*1.1+phase[i]*3.0)*.0007*(1-prog); // 轻柔漂浮扰动
-  vel[j+1]+=(ay-pos[j+1])*speed*easeF+Math.cos(elapsed*.9+phase[i]*2.0)*.0007*(1-prog);
-  vel[j+2]+=(tz-pos[j+2])*speed*easeF;
-  if(state==='cloud'){ // 向心旋涡切向力，汇聚成旋转星云
+  const nearF=.5+.5*(dist/(dist+.7)); // 接近目标力非线性减弱，柔和减速不机械吸附
+  let force=speed*easeF*spdCoef*nearF;
+  // 消散分化：进星云初期按群上飘/侧滑/弧线汇聚/停留后离开
+  let driftX=0,driftY=0;const age=tNow-delayArr[i];
+  if(state==='cloud'&&age<1.8){const g=hh3,fade=1-age/1.8;
+   if(g<.3)driftY=.0016*fade; // 缓慢向上飘
+   else if(g<.55)driftX=(hh1<.5?-1:1)*.0014*fade; // 轻轻侧滑
+   else if(g<.85){driftX=-dy*il*.0012*fade;driftY=dx*il*.0012*fade;} // 细弧飘向星云
+   else if(age<.9)force*=.3; // 原地短暂停留再离开
+  }
+  // 多频漂浮噪声：途中明显、抵达保留呼吸微漂，方向各异
+  const nAmp=.00095*(.22+.78*Math.sin(Math.PI*clamp(prog,0,1)))*(state==='cloud'?1.35:1);
+  const nx=Math.sin(elapsed*.83+phase[i]*3.1)*.6+Math.sin(elapsed*1.97+phase[i]*7.3)*.4;
+  const ny=Math.cos(elapsed*.71+phase[i]*2.3)*.6+Math.sin(elapsed*1.63+phase[i]*5.9)*.4;
+  vel[j]+=(ax-pos[j])*force+nx*nAmp+driftX;
+  vel[j+1]+=(ay-pos[j+1])*force+ny*nAmp+driftY;
+  vel[j+2]+=(tz-pos[j+2])*force+Math.sin(elapsed*.59+phase[i]*4.7)*nAmp*.7;
+  if(state==='cloud'){ // 轻柔切向流动，汇聚成宁静星云（非高速旋涡）
    const rx=pos[j],ry=pos[j+1]-.2,rl=Math.max(.4,Math.hypot(rx,ry));
    vel[j]+=(-ry/rl)*.00105*(1-prog);vel[j+1]+=(rx/rl)*.00105*(1-prog);
   }
-  vel[j]*=.88;vel[j+1]*=.88;vel[j+2]*=.88;
+  vel[j]*=damp;vel[j+1]*=damp;vel[j+2]*=damp;
   pos[j]+=vel[j];pos[j+1]+=vel[j+1];pos[j+2]+=vel[j+2];
   speeds[i]=Math.min(1,Math.hypot(vel[j],vel[j+1],vel[j+2])*9);
  }
