@@ -530,7 +530,7 @@ const pMat=new THREE.ShaderMaterial({
   p.z+=sin(uTime*0.48+aSeed*37.0)*0.03*transit;
   // 圣诞树稳定期：结构锁定，仅极微摆转 ±2°（第二板块禁止重组/改变轮廓坐标）
   if(uSway>0.001&&aGroup<0.5){
-   float ang=sin(uSwayPhase)*0.02*uSway; // 摆转相位可冻结：转换时平滑回正，不来回歪
+   float ang=sin(uSwayPhase)*0.012*uSway; // 摆转相位可冻结：转换时平滑回正，不来回歪
    vec2 rel=vec2(p.x-(${TREE_X.toFixed(2)}),p.z/0.78);
    float ca=cos(ang),sa=sin(ang);
    rel=mat2(ca,-sa,sa,ca)*rel;
@@ -757,7 +757,7 @@ let transNameOffset=0,starStartPos=null,starStartAmt=0; // 星云回名字时先
 function capturePositions(now){
  const elapsed=(now-transStart)/1000;
  const out=new Float32Array(N*3);
- const swayAng=captureIgnoreSway?0:Math.sin(swayPhase)*0.02*swayAmt; // 与 shader 同步
+ const swayAng=captureIgnoreSway?0:Math.sin(swayPhase)*0.012*swayAmt; // 与 shader 同步
  for(let i=0;i<N;i++){
   const j=i*3;
   const d1=cur.timing[i*4],dur1=cur.timing[i*4+1],d2=cur.timing[i*4+2],dur2=cur.timing[i*4+3];
@@ -902,7 +902,7 @@ function setScene(type,opts={}){
     arc1Amt=0.22;arc2Amt=0.13;
    }else if(from==='cloud'||from==='wish'){ // 星云→圣诞树自然生成：星尘先汇向树轴，主干自下而上，枝叶逐层舒展，细节最后
     // 第一段汇聚：星云粒子先缓缓向树轴收拢成松散光柱（还不是树形，不突然冒出）
-    mx=TREE_X+gauss()*0.55;my=lerp(sy,ty,0.35)+gauss()*0.3;mz=gauss()*0.5;
+    mx=TREE_X+(tx-TREE_X)*0.35+gauss()*0.35;my=lerp(sy,ty,0.55)+gauss()*0.35;mz=gauss()*0.6; // 汇聚摊开成松散光尘，不塌成一堆
     d1=0.3+seed*0.6;dur1=2.1;
     // 第二段生成：主干自下而上、枝叶自下而上逐层舒展，细节最后，左右对称轴线正直
     if(isTrunk){const h=clamp(order/0.25,0,1);d2=2.2+h*1.5+seed*0.15;dur2=1.7;}
@@ -925,7 +925,7 @@ function setScene(type,opts={}){
     else{ // 星云→名字：圣诞树先自然生成（主干→枝叶→细节），生成后才向名字供能，绝不瞬间出现
      const isTrunk=radial===0&&order<0.3;
      // 第一段汇聚：星云粒子先缓缓向树轴收拢成松散光柱（还不是树形，不突然冒出）
-     mx=TREE_X+gauss()*0.55;my=lerp(sy,ty,0.35)+gauss()*0.3;mz=gauss()*0.5;
+     mx=TREE_X+(tx-TREE_X)*0.35+gauss()*0.35;my=lerp(sy,ty,0.55)+gauss()*0.35;mz=gauss()*0.6; // 汇聚摊开成松散光尘，不塌成一堆
      d1=0.3+seed*0.6;dur1=2.1;
      // 第二段生成：主干自下而上、枝叶自下而上逐层舒展，细节最后，左右对称轴线正直
      if(isTrunk){const h=clamp(order/0.25,0,1);d2=2.2+h*1.5+seed*0.15;dur2=1.7;}
@@ -1550,7 +1550,7 @@ function starKeyframes(elapsed,stable){
  if((state==='tree'||state==='name')&&(transFrom==='cloud'||transFrom==='wish')&&!transRegrow){
   // 星云→树/名字：星从星云中心光点缓缓长大升起，树生成后最后落回树顶连接
   const sp=starStartPos||new THREE.Vector3(0,0.35,0.1),sa=starStartAmt||0;
-  const u=clamp((elapsed-2.6)/4.6,0,1),t=u*u*u*(u*(u*6-15)+10); // 星等汇聚完成后才从光点缓缓长大升起
+  const u=sa>0.25?clamp(elapsed/3.2,0,1):clamp((elapsed-2.6)/4.6,0,1),t=u*u*u*(u*(u*6-15)+10); // 星已可见时立即平滑回顶不悬停脱离；小光点时等汇聚后长大
   const tx2=clamp(u*2.2,0,1),xt=tx2*tx2*(3-2*tx2); // 横向先对齐树轴（星还很小时），之后只沿轴线升起，不与树尖错位
   return{pos:new THREE.Vector3(lerp(sp.x,TREE_X,xt),lerp(sp.y,STAR_TOP_Y,t)+Math.sin(t*Math.PI)*0.3,lerp(sp.z,0.1,t)),amt:lerp(sa,1,Math.pow(t,1.4)),direct:true}; // 显现先极慢后渐亮，不突然冒出
  }
@@ -1685,7 +1685,7 @@ function tick(){
 
  /* 稳定期自主运动：树摆转 / 星云差速旋转与呼吸（转换时已在 setScene 归零） */
  if(((stable&&state==='tree')||state==='name')&&!REDUCED){swayAmt=Math.min(1,swayAmt+dt/3);swayPhase+=dt*0.3;} // 稳定期才摆转
- else swayAmt=Math.max(0,swayAmt-dt/2.8); // 转换期相位冻结、幅度平滑衰减，树只回正不来回歪
+ else swayAmt=Math.max(0,swayAmt-dt/1.6); // 转换期相位冻结、幅度平滑衰减，树只回正不来回歪
  pUniforms.uSway.value=swayAmt;pUniforms.uSwayPhase.value=swayPhase;
  if(stable&&state==='cloud'){
   nebAmt=Math.min(1,nebAmt+dt/2.5);
